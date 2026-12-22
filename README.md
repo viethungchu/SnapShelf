@@ -241,6 +241,9 @@ npm run dist:win          # NSIS installer + portable exe into release/
 
 ## Releasing a new version
 
+> Step-by-step walkthrough, troubleshooting and rollback instructions:
+> [`docs/RELEASING.md`](docs/RELEASING.md).
+
 Release artifacts are **not committed to Git** — `release/` is in `.gitignore`.
 Git holds the source, version bump and annotated tag; the binaries are built and
 attached to a GitHub Release.
