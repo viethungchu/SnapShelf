@@ -345,12 +345,17 @@ async function run() {
     }
     await tool('text');
     await mainPage.mouse.click(...(await pt(60, 410)));
-    await mainPage.waitForSelector('[data-testid="text-editor"]');
+    const textEditor = mainPage.locator('[data-testid="text-editor"]');
+    await textEditor.waitFor({ state: 'visible' });
+    // Focus can lag a frame behind mounting on a busy CI runner, so click the
+    // editor before typing and wait for the value to actually land.
+    await textEditor.click();
     await mainPage.keyboard.type('Review before launch');
-    await mainPage.waitForTimeout(150);
+    await waitUntil(async () => (await textEditor.inputValue()) === 'Review before launch', 6000, 'text typed into the editor');
     await shot(mainPage, 'editor-text-editing');
     await mainPage.keyboard.press('Enter');
-    await mainPage.waitForTimeout(250);
+    await textEditor.waitFor({ state: 'detached', timeout: 6000 });
+    await waitUntil(async () => (await layerNames()).some((name) => name.includes('Text')), 6000, 'text layer committed');
     await tool('blur');
     await dragBase(540, 40, 640, 110);
     await tool('redact');
