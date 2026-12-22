@@ -244,17 +244,22 @@ attached to a GitHub Release.
 
 1. Start from a clean `main` branch and pick a version greater than the current
    one (e.g. `1.0.1`).
-2. Prepare the release commit and tag:
+2. Prepare and push the release with the one-command wrapper:
 
    ```bash
-   npm run release -- 1.0.1 --push
-   # or validate first: npm run release -- 1.0.1 --dry-run
+   ./scripts/publish-release.sh 1.0.1
    ```
 
-   `scripts/release.mjs` checks the branch and version, bumps `package.json` and
-   `package-lock.json`, runs `typecheck` and the unit tests, commits
-   `Release v1.0.1` and creates the annotated tag `v1.0.1`. Use `--full` to also
-   run the E2E suite locally; `--push` pushes `main` and the tag to `origin`.
+   The wrapper switches to `main`, runs `git pull --ff-only`, validates the
+   release with `npm run release -- 1.0.1 --dry-run`, then runs
+   `npm run release -- 1.0.1 --push`. Add `--full` to also run the E2E suite
+   locally before committing (`./scripts/publish-release.sh 1.0.1 --full`).
+
+   Under the hood, `scripts/release.mjs` checks the branch and version, bumps
+   `package.json` and `package-lock.json`, runs `typecheck` and the unit tests,
+   commits `Release v1.0.1` and creates the annotated tag `v1.0.1`; `--push`
+   pushes `main` and the tag to `origin`. You can still run the helper directly
+   (`npm run release -- 1.0.1 --dry-run` or without `--push`).
 3. Pushing the `v*` tag triggers
    [`.github/workflows/release.yml`](.github/workflows/release.yml):
    - **verify** (Ubuntu 24.04) — installs Xvfb/openbox/xdotool, runs `npm ci`,
