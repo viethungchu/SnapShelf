@@ -231,6 +231,9 @@ npm run dist:win          # NSIS installer + portable exe into release/
 - **Code signing** is not configured. `electron-builder` prints a "no code
   signing certificate configured" notice and produces unsigned binaries. To sign,
   provide the usual `CSC_LINK` / `CSC_KEY_PASSWORD` (Windows) credentials.
+- The `dist*` scripts pass `--publish never` to electron-builder, so local builds
+  and CI build jobs never try to publish themselves; the workflow's `publish`
+  job creates the GitHub Release instead.
 - Icons in `build/` and `dist-electron/assets/` are generated with
   `npm run icons`.
 
