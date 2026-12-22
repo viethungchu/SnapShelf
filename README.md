@@ -13,7 +13,8 @@ Built with Electron 45, React 19, TypeScript and Vite.
 
 ## Install
 
-Pre-built artifacts are in [`release/`](release). None of the builds are code-signed,
+Pre-built artifacts for version **1.0.0** are in [`release/`](release) (the
+commands below use `<version>` for the current release version). None of the builds are code-signed,
 so Windows SmartScreen may show a "Windows protected your PC" prompt
 (**More info → Run anyway**), and some Linux launchers may ask you to trust the
 AppImage.
@@ -22,22 +23,24 @@ AppImage.
 
 | Artifact | Size | Use |
 | --- | --- | --- |
-| `release/SnapShelf-1.0.0-x86_64.AppImage` | ~127 MB | Portable, no install needed |
-| `release/SnapShelf-1.0.0-amd64.deb` | ~101 MB | Debian / Ubuntu package |
+| `release/SnapShelf-<version>-x86_64.AppImage` | ~127 MB | Portable, no install needed |
+| `release/SnapShelf-<version>-amd64.deb` | ~101 MB | Debian / Ubuntu package |
 
 **AppImage**
 
 ```bash
-chmod +x release/SnapShelf-1.0.0-x86_64.AppImage
-./release/SnapShelf-1.0.0-x86_64.AppImage
+VERSION=1.0.0
+chmod +x "release/SnapShelf-$VERSION-x86_64.AppImage"
+"release/SnapShelf-$VERSION-x86_64.AppImage"
 ```
 
-If FUSE is unavailable, run `./SnapShelf-1.0.0-x86_64.AppImage --appimage-extract-and-run`.
+If FUSE is unavailable, run `"release/SnapShelf-$VERSION-x86_64.AppImage" --appimage-extract-and-run`.
 
 **Debian / Ubuntu**
 
 ```bash
-sudo apt install ./release/SnapShelf-1.0.0-amd64.deb
+VERSION=1.0.0
+sudo apt install "./release/SnapShelf-$VERSION-amd64.deb"
 snapshelf
 ```
 
@@ -50,11 +53,11 @@ are left alone.
 
 | Artifact | Size | Use |
 | --- | --- | --- |
-| `release/SnapShelf-Setup-1.0.0.exe` | ~122 MB | Installer (per-user, no admin required) |
-| `release/SnapShelf-1.0.0-portable.exe` | ~111 MB | Single-file portable build |
+| `release/SnapShelf-Setup-<version>.exe` | ~122 MB | Installer (per-user, no admin required) |
+| `release/SnapShelf-<version>-portable.exe` | ~111 MB | Single-file portable build |
 
 The installer lets you choose the install folder and creates Desktop and Start
-Menu shortcuts; it can be run silently with `SnapShelf-Setup-1.0.0.exe /S`.
+Menu shortcuts; it can be run silently with e.g. `SnapShelf-Setup-1.0.0.exe /S`.
 The portable executable unpacks itself to a temporary folder on launch and keeps
 its library in the normal `Pictures\SnapShelf` folder.
 
@@ -230,6 +233,45 @@ npm run dist:win          # NSIS installer + portable exe into release/
   provide the usual `CSC_LINK` / `CSC_KEY_PASSWORD` (Windows) credentials.
 - Icons in `build/` and `dist-electron/assets/` are generated with
   `npm run icons`.
+
+---
+
+## Releasing a new version
+
+Release artifacts are **not committed to Git** — `release/` is in `.gitignore`.
+Git holds the source, version bump and annotated tag; the binaries are built and
+attached to a GitHub Release.
+
+1. Start from a clean `main` branch and pick a version greater than the current
+   one (e.g. `1.0.1`).
+2. Prepare the release commit and tag:
+
+   ```bash
+   npm run release -- 1.0.1 --push
+   # or validate first: npm run release -- 1.0.1 --dry-run
+   ```
+
+   `scripts/release.mjs` checks the branch and version, bumps `package.json` and
+   `package-lock.json`, runs `typecheck` and the unit tests, commits
+   `Release v1.0.1` and creates the annotated tag `v1.0.1`. Use `--full` to also
+   run the E2E suite locally; `--push` pushes `main` and the tag to `origin`.
+3. Pushing the `v*` tag triggers
+   [`.github/workflows/release.yml`](.github/workflows/release.yml):
+   - **verify** (Ubuntu 24.04) — installs Xvfb/openbox/xdotool, runs `npm ci`,
+     typecheck, unit tests and the full E2E suite.
+   - **build-linux** — builds the AppImage and `.deb`.
+   - **build-windows** — builds the NSIS installer, `.exe.blockmap` and portable
+     exe on `windows-latest` with `ELECTRON_BUILDER_COMPRESSION_LEVEL=5`.
+   - **publish** — creates the GitHub Release for the tag with auto-generated
+     release notes and attaches all four artifacts plus the blockmap.
+4. Track the run at
+   `https://github.com/viethungchu/SnapShelf/actions`; the published release is at
+   `https://github.com/viethungchu/SnapShelf/releases`.
+
+To publish artifacts built locally instead, skip `--push` and upload them with
+the GitHub CLI or the Releases web UI (`gh release create v1.0.1 release/...`).
+Re-running the workflow for an existing tag fails at the publish step because the
+release already exists; delete the draft/release or publish a new tag.
 
 ---
 
