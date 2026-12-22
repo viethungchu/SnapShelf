@@ -9,6 +9,10 @@ a layered annotation editor and a searchable capture library.
 
 Built with Electron 45, React 19, TypeScript and Vite.
 
+> **Wiki:** https://github.com/viethungchu/SnapShelf/wiki — introduction, getting
+> started, feature tour, shortcuts, FAQ and development notes. The page sources
+> live in [`wiki/`](wiki) and are published with `./scripts/publish-wiki.sh`.
+
 ---
 
 ## Install
