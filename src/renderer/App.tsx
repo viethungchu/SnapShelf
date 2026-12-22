@@ -1,0 +1,198 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
+import type {
+  Bootstrap,
+  CaptureItem,
+  CaptureMode,
+  Settings,
+  ShortcutErrors,
+  ToastMessage,
+} from '@shared/types';
+import { BrandMark } from '@/components/BrandMark';
+import { api, cx } from '@/lib/api';
+import { navigate, useHashRoute } from '@/lib/router';
+import { AppContext, type AppContextValue } from '@/state/AppContext';
+import { WorkspacePage } from '@/pages/WorkspacePage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { EditorPage } from '@/pages/editor/EditorPage';
+
+interface ToastEntry {
+  id: number;
+  message: string;
+  tone: ToastMessage['tone'];
+}
+
+function ToastHost({ toasts, dismiss }: { toasts: ToastEntry[]; dismiss: (id: number) => void }) {
+  return (
+    <div className="toast-host" aria-live="polite">
+      {toasts.map((toast) => (
+        <div key={toast.id} className={cx('toast', `toast-${toast.tone}`)}>
+          {toast.tone === 'success' ? (
+            <CheckCircle2 size={17} />
+          ) : toast.tone === 'error' ? (
+            <AlertCircle size={17} />
+          ) : (
+            <Info size={17} />
+          )}
+          <span>{toast.message}</span>
+          <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss">
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MainShell({ children }: { children: React.ReactNode }) {
+  return <div className="main-window drag-window">{children}</div>;
+}
+
+export function MainApp() {
+  const route = useHashRoute();
+  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
+  const [items, setItems] = useState<CaptureItem[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [shortcutErrors, setShortcutErrors] = useState<ShortcutErrors>({});
+  const [busyMode, setBusyMode] = useState<CaptureMode | null>(null);
+  const busyRef = useRef(false);
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<ToastEntry[]>([]);
+  const nextToastId = useRef(1);
+  const timers = useRef<number[]>([]);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const toast = useCallback(
+    (message: string, tone: ToastMessage['tone'] = 'info') => {
+      const id = nextToastId.current++;
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+      const timer = window.setTimeout(() => dismissToast(id), tone === 'error' ? 5600 : 3600);
+      timers.current.push(timer);
+    },
+    [dismissToast],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .bootstrap()
+      .then((data) => {
+        if (cancelled) return;
+        setBootstrap(data);
+        setItems(data.items);
+        setSettings(data.settings);
+        setShortcutErrors(data.shortcutErrors ?? {});
+      })
+      .catch((error) => {
+        if (!cancelled) setFatal(error instanceof Error ? error.message : String(error));
+      });
+
+    const unsubscribers = [
+      api.onLibraryUpdated((next) => setItems(next)),
+      api.onSettingsUpdated((payload) => {
+        setSettings(payload.settings);
+        setShortcutErrors(payload.shortcutErrors ?? {});
+      }),
+      api.onOpenEditor((id) => navigate(`/editor/${id}`)),
+      api.onNavigate((path) => navigate(path)),
+      api.onToast((payload) => toast(payload.message, payload.tone)),
+    ];
+
+    return () => {
+      cancelled = true;
+      unsubscribers.forEach((unsub) => unsub());
+      timers.current.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [toast]);
+
+  const isEditor = route.path.startsWith('/editor/');
+  useEffect(() => {
+    if (!bootstrap) return;
+    void api.window.setChrome(isEditor ? 'dark' : 'light');
+  }, [isEditor, bootstrap]);
+
+  const navigateTo = useCallback((path: string) => navigate(path), []);
+
+  const launchCapture = useCallback(
+    async (mode: CaptureMode) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
+      setBusyMode(mode);
+      try {
+        const result = await api.capture.start(mode);
+        if (!result.ok && result.error) toast(result.error, 'error');
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error), 'error');
+      } finally {
+        busyRef.current = false;
+        setBusyMode(null);
+      }
+    },
+    [toast],
+  );
+
+  const contextValue = useMemo<AppContextValue | null>(() => {
+    if (!bootstrap || !settings) return null;
+    return {
+      bootstrap,
+      items,
+      settings,
+      shortcutErrors,
+      busyMode,
+      launchCapture,
+      toast,
+      navigateTo,
+    };
+  }, [bootstrap, items, settings, shortcutErrors, busyMode, launchCapture, toast, navigateTo]);
+
+  if (fatal) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-card">
+          <AlertCircle size={28} />
+          <h2>SnapShelf could not start</h2>
+          <p>{fatal}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!contextValue) {
+    return (
+      <div className="boot-screen">
+        <div className="boot-brand">
+          <BrandMark size={52} />
+          <span>SnapShelf</span>
+        </div>
+        <div className="boot-loading">
+          <Loader2 size={17} className="spin" />
+          Warming up your shelf…
+        </div>
+      </div>
+    );
+  }
+
+  const active = contextValue;
+
+  if (isEditor) {
+    const id = decodeURIComponent(route.path.slice('/editor/'.length));
+    return (
+      <AppContext.Provider value={active}>
+        <EditorPage key={id} id={id} />
+        <ToastHost toasts={toasts} dismiss={dismissToast} />
+      </AppContext.Provider>
+    );
+  }
+
+  return (
+    <AppContext.Provider value={active}>
+      <MainShell>
+        {route.path === '/settings' ? <SettingsPage /> : <WorkspacePage />}
+      </MainShell>
+      <ToastHost toasts={toasts} dismiss={dismissToast} />
+    </AppContext.Provider>
+  );
+}

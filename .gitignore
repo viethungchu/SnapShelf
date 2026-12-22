@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-electron/
+*.tsbuildinfo
+
+# Packaged artifacts
+release/
+
+# Test artifacts
+test-results/
+*.log
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,133 @@
+{
+  "name": "snapshelf",
+  "productName": "SnapShelf",
+  "version": "1.0.0",
+  "description": "SnapShelf — a fast, friendly screenshot workspace and annotation studio for Windows and Linux.",
+  "homepage": "https://snapshelf.app",
+  "desktopName": "snapshelf.desktop",
+  "author": "SnapShelf",
+  "license": "MIT",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "start": "npm run build && electron . --no-sandbox",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/generate-icons.mjs",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist": "npm run build && electron-builder --linux --win",
+    "test:unit": "node tests/unit.mjs",
+    "test:e2e": "npm run build && node tests/e2e.mjs",
+    "test": "npm run test:e2e"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "lucide-react": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "allowScripts": {
+    "electron@45.8.2": true,
+    "esbuild@0.28.2": true,
+    "sharp@0.35.6": true
+  },
+  "build": {
+    "appId": "com.snapshelf.app",
+    "productName": "SnapShelf",
+    "copyright": "Copyright © 2026 SnapShelf",
+    "asar": true,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icons",
+      "category": "Graphics",
+      "maintainer": "SnapShelf <hello@snapshelf.app>",
+      "vendor": "SnapShelf",
+      "synopsis": "Screenshot capture and annotation studio",
+      "description": "SnapShelf is a screenshot workspace and annotation studio. Capture a region, a window, a full screen, a delayed shot or a scrolling page, then annotate, copy and organise your captures in one tidy library.",
+      "executableName": "snapshelf",
+      "desktop": {
+        "entry": {
+          "Name": "SnapShelf",
+          "Comment": "Capture, polish and share screenshots",
+          "Categories": "Graphics;Utility;"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "SnapShelf-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "artifactName": "SnapShelf-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SnapShelf",
+      "artifactName": "SnapShelf-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "SnapShelf-${version}-portable.${ext}"
+    }
+  }
+}

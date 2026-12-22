@@ -1,0 +1,348 @@
+# SnapShelf
+
+**Capture. Polish. Share.**
+
+SnapShelf is a desktop screenshot studio for Windows and Linux, inspired by the
+"capture → annotate → keep it on a shelf" workflow of tools like Screenpresso.
+It combines fast region / window / full-screen / delayed / scrolling capture with
+a layered annotation editor and a searchable capture library.
+
+Built with Electron 45, React 19, TypeScript and Vite.
+
+---
+
+## Install
+
+Pre-built artifacts are in [`release/`](release). None of the builds are code-signed,
+so Windows SmartScreen may show a "Windows protected your PC" prompt
+(**More info → Run anyway**), and some Linux launchers may ask you to trust the
+AppImage.
+
+### Linux (x64)
+
+| Artifact | Size | Use |
+| --- | --- | --- |
+| `release/SnapShelf-1.0.0-x86_64.AppImage` | ~127 MB | Portable, no install needed |
+| `release/SnapShelf-1.0.0-amd64.deb` | ~101 MB | Debian / Ubuntu package |
+
+**AppImage**
+
+```bash
+chmod +x release/SnapShelf-1.0.0-x86_64.AppImage
+./release/SnapShelf-1.0.0-x86_64.AppImage
+```
+
+If FUSE is unavailable, run `./SnapShelf-1.0.0-x86_64.AppImage --appimage-extract-and-run`.
+
+**Debian / Ubuntu**
+
+```bash
+sudo apt install ./release/SnapShelf-1.0.0-amd64.deb
+snapshelf
+```
+
+The package installs to `/opt/SnapShelf/` and adds a **SnapShelf** entry under
+Applications → Graphics (desktop file `snapshelf.desktop`, executable `snapshelf`).
+`sudo apt remove snapshelf` uninstalls it; captured files in `~/Pictures/SnapShelf`
+are left alone.
+
+### Windows (x64, Windows 10/11)
+
+| Artifact | Size | Use |
+| --- | --- | --- |
+| `release/SnapShelf-Setup-1.0.0.exe` | ~122 MB | Installer (per-user, no admin required) |
+| `release/SnapShelf-1.0.0-portable.exe` | ~111 MB | Single-file portable build |
+
+The installer lets you choose the install folder and creates Desktop and Start
+Menu shortcuts; it can be run silently with `SnapShelf-Setup-1.0.0.exe /S`.
+The portable executable unpacks itself to a temporary folder on launch and keeps
+its library in the normal `Pictures\SnapShelf` folder.
+
+---
+
+## Features
+
+### Capture
+
+- **Region** — frozen-screen overlay, drag a box, release to capture. Live size
+  badge in physical pixels; `Enter` captures the whole display, `Esc` cancels.
+- **Full screen** — captures the current display immediately.
+- **Window** — picker lists open windows with thumbnails and titles.
+- **Delayed** — pick a region, then capture after a countdown (default 3 s,
+  configurable 2–10 s in Settings).
+- **Previous region** — instantly recaptures the last region you selected.
+- **Scrolling** — select a region, then step the page while SnapShelf captures
+  viewports. Frames are stitched vertically using pixel-row overlap detection;
+  unchanged frames are rejected as duplicates ("No new content detected") and a
+  hard cap prevents runaway images. Finish opens the stitched result in the editor.
+
+### Editor
+
+Non-destructive layers over the original image:
+
+- Select/move, rectangle, ellipse, arrow, line, pen, highlighter, text, step
+  badges (auto-numbered), blur, redact, and crop/rotate (90° left/right).
+- Layer list with click-to-select and per-layer delete; the inspector edits
+  colours, stroke widths, opacity, font sizes and blur strength for the selected
+  annotation (or as the default for new ones).
+- Undo / redo history, zoom controls, fit / 100% view. Rotate and crop flatten
+  annotations into the base image (both are undoable).
+- **Save** (updates the library item and marks it edited) and **Copy & close**
+  (saves, writes a PNG to the clipboard and returns to the workspace).
+
+### Workspace / library
+
+- Responsive card grid and compact list view; tall scrolling captures get a
+  portrait thumbnail so they are readable at a glance.
+- Search by name, source or dimensions; sort by newest, oldest or name.
+- Favorites filter, rename, save a copy to any path, copy image to clipboard,
+  delete (with confirmation, removes file + thumbnail).
+- Import PNG/JPEG files through the file dialog or drag-and-drop; paste from the
+  clipboard with the **Paste** button or `Ctrl+V`.
+
+### Settings
+
+- Output format PNG or JPEG (with 1–100 quality slider).
+- Copy captures to clipboard automatically.
+- Open the editor after capturing (on/off).
+- Close to tray (on/off) and launch at sign-in (XDG autostart on Linux,
+  login-item on Windows).
+- Delayed capture timer.
+- Library folder picker — existing captures and thumbnails are migrated to the
+  new folder automatically.
+- Recordable global shortcuts with duplicate/conflict detection and one-click
+  reset to defaults.
+
+### System integration
+
+- Tray icon with capture shortcuts, **Open SnapShelf** and **Quit**.
+- Closing the window hides to the tray; launching SnapShelf again restores the
+  hidden window (single-instance lock).
+- Global shortcuts via Electron `globalShortcut`.
+
+---
+
+## Default shortcuts
+
+Global shortcuts (work even when SnapShelf is hidden; all can be changed in
+Settings → Shortcuts):
+
+| Action | Default (Windows / Linux) |
+| --- | --- |
+| Capture region | `Ctrl+Shift+1` |
+| Capture full screen | `Ctrl+Shift+2` |
+| Capture window | `Ctrl+Shift+3` |
+| Scrolling capture | `Ctrl+Shift+4` |
+| Delayed capture | `Ctrl+Shift+5` |
+| Capture previous region | `Ctrl+Shift+6` |
+| Open SnapShelf | `Ctrl+Shift+0` |
+
+The shipped artifacts and test suite target Windows and Linux.
+
+### Overlay
+
+| Key / action | Result |
+| --- | --- |
+| Drag | Select a region; releasing captures immediately |
+| `Enter` | Capture the entire display (when nothing is selected) |
+| `Esc` | Cancel the drag, or close the overlay |
+
+### Editor
+
+| Key | Tool / action |
+| --- | --- |
+| `V` | Select / move |
+| `C` | Crop (and rotate buttons) |
+| `R` / `O` | Rectangle / Ellipse |
+| `A` / `L` | Arrow / Line |
+| `P` / `H` | Pen / Highlighter |
+| `T` / `N` | Text / Step badge |
+| `B` / `D` | Blur / Redact |
+| `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` | Undo / Redo |
+| `Ctrl+S` | Save |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` / `Ctrl+1` | Zoom in / out / fit / 100% |
+| Arrow keys (`Shift` = 10 px) | Nudge the selected layer |
+| `Delete` / `Backspace` | Delete the selected layer |
+| `Enter` (crop tool) | Apply crop |
+| `Esc` | Cancel crop / deselect / return to Select |
+
+### Workspace
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+V` | Paste clipboard image (when no text field is focused) |
+
+---
+
+## Where data is stored
+
+| Item | Location |
+| --- | --- |
+| Captures & thumbnails | `~/Pictures/SnapShelf` (Linux) / `%USERPROFILE%\Pictures\SnapShelf` (Windows), or the folder chosen in Settings → Library |
+| App state (`state.json`) | Linux: `~/.config/SnapShelf/state.json` · Windows: `%APPDATA%\SnapShelf\state.json` |
+| Logs | `<userData>/logs` |
+
+`state.json` stores settings, the capture index, the last region and is written
+atomically. Captures are never uploaded anywhere; the app makes no network
+requests.
+
+Advanced overrides (mainly for tests): `SNAPSHELF_USER_DATA` changes the
+`userData` folder, `SNAPSHELF_TEMP_DIR` changes the scratch folder for overlay
+frames, and `SNAPSHELF_DISABLE_TRAY=1` skips tray creation.
+
+---
+
+## Build from source
+
+Requirements: Node.js 20+ (developed on Node 24), npm, and the usual Electron
+Linux build libraries. Building the Windows targets from Linux additionally
+needs Wine (`wine`, `wine64`, `wine32:i386`).
+
+```bash
+npm install
+npm run typecheck
+npm run build
+npm start                 # build + launch Electron
+
+npm run dist:linux        # AppImage + deb into release/
+npm run dist:win          # NSIS installer + portable exe into release/
+```
+
+### Notes for packaging
+
+- **Windows cross-builds** require an X server for Wine. In a headless container:
+
+  ```bash
+  DISPLAY=:99 WINEDEBUG=-all npm run dist:win
+  ```
+
+- **Low-memory machines**: electron-builder's portable target uses 7-Zip with
+  `-mx=9` by default, which can get OOM-killed on 8 GB hosts. Set
+  `ELECTRON_BUILDER_COMPRESSION_LEVEL=5` (or lower) when building the portable
+  exe:
+
+  ```bash
+  DISPLAY=:99 WINEDEBUG=-all ELECTRON_BUILDER_COMPRESSION_LEVEL=5 npm run dist:win
+  ```
+
+- **Code signing** is not configured. `electron-builder` prints a "no code
+  signing certificate configured" notice and produces unsigned binaries. To sign,
+  provide the usual `CSC_LINK` / `CSC_KEY_PASSWORD` (Windows) credentials.
+- Icons in `build/` and `dist-electron/assets/` are generated with
+  `npm run icons`.
+
+---
+
+## Tests
+
+```bash
+npm run test:unit   # 7 unit tests for the scrolling-capture stitcher
+npm run test:e2e    # builds, then runs the full Electron E2E suite (37 checks)
+npm test            # same as test:e2e
+```
+
+### Unit tests (`tests/unit.mjs`)
+
+Bundles `src/main/imageUtils.ts` with esbuild and checks overlap detection and
+vertical stitching: 60 px overlap, 30 px (minimum) overlap, identical frames,
+fewer than 10 new rows, unrelated frames appended with no overlap, maximum
+height limit, and mixed frame heights.
+
+### End-to-end tests (`tests/e2e.mjs`)
+
+Drives the real Electron app via Playwright:
+
+1. Adds the demo target window (`tests/fixtures/demo-bg.cjs` + `demo.html`).
+2. Starts its own Xvfb display `:98` at 1440×900 with openbox when `DISPLAY` is
+   unset, and re-execs inside `dbus-run-session` when no session bus is present.
+3. Launches SnapShelf with an isolated `HOME`, `userData` and temp directory so
+   it never touches your real library or autostart entries.
+4. Covers all six capture modes, the overlay, the complete editor tool set,
+   select/nudge/undo/redo, rotate, crop, save, copy & close (verifying the
+   clipboard image), workspace import/paste/search/sort/favorite/rename/save
+   copy/copy/delete, global shortcuts (`xdotool`), scrolling capture with real
+   wheel scrolling and overlap stitching, duplicate detection, settings
+   (JPEG quality, 5 s delay, clipboard, auto-start file create/remove, shortcut
+   conflict + reset, library folder migration, editor-off + JPEG capture),
+   and tray close-to-tray / second-instance restore.
+5. Saves numbered screenshots to `test-results/e2e/` and fails on any uncaught
+   page error or console error.
+
+Environment variables:
+
+- `E2E_SHOTS=<dir>` — screenshot output directory.
+- `E2E_KEEP=1` — keep the temporary user-data/library directory and print its path.
+- `DISPLAY=:99` — use an existing 1440×900 X display instead of starting `:98`.
+
+System tools: `Xvfb`, `openbox`, `dbus-run-session` are required for headless runs;
+`xdotool` is optional (without it, scrolling multi-frame and global-shortcut
+checks are skipped with a notice). On a machine with `DISPLAY` set, make sure the
+display is 1440×900 (the capture-size assertions assume that resolution).
+
+### What was verified during development
+
+- `npm run typecheck` and `npm run build` pass.
+- `npm run test:e2e` passes: **37 checks**, no page or console errors.
+- Linux packages: `dpkg -i` installs cleanly; both the installed
+  `/opt/SnapShelf/snapshelf` and the AppImage were launched from the packaged asar
+  with Playwright (`isPackaged: true`) and completed a full-screen capture.
+- Windows packages: installer payload (`$PLUGINSDIR/app-64.7z`) was extracted with
+  7-Zip and its `SnapShelf.exe` and `resources/app.asar` SHA-256 hashes match
+  `release/win-unpacked` byte-for-byte; `file` confirms valid PE32/PE32+ binaries.
+- The NSIS installer could not be fully clicked through under Wine in this
+  container: the process-check page reports a false "SnapShelf cannot be closed"
+  condition. That is a Wine limitation rather than an installer payload issue
+  (payload verified as above), but the installer was not run on a real Windows
+  machine.
+
+---
+
+## Architecture
+
+```
+src/
+  shared/            Types, default shortcuts, settings schema, IPC names
+  main/
+    main.ts          Electron main process: windows, capture flows, tray,
+                     shortcuts, library persistence, autostart, IPC
+    imageUtils.ts    BMP/bitmap helpers, crop, overlap detection, stitching
+    shortcuts.ts     globalShortcut registration + conflict reporting
+  preload.ts         contextBridge API exposed as window.snapshelf
+  renderer/
+    pages/           WorkspacePage, OverlayPage, WindowPickerPage, ScrollPage,
+                     CountdownPage, EditorPage (+ model.ts), SettingsPage
+    styles/          Warm editorial UI: ink sidebar, cream canvas, coral accent
+                     (Manrope UI + Fraunces headings, bundled via Fontsource)
+dist-electron/       esbuild CJS bundles for main + preload
+dist/                Vite production renderer
+build/               Packaging icons (ico + png set)
+scripts/             dev, build-electron, generate-icons
+tests/               unit.mjs, e2e.mjs, fixtures/demo-bg.cjs + demo.html
+```
+
+Capture uses `desktopCapturer.getSources` to grab a frozen frame per display;
+region/delayed/scrolling open transparent overlay windows over the frozen image,
+and the selected rectangle is cropped in the main process (physical pixels).
+Scrolling capture takes manual frame captures while the demo/target page is
+scrolled, detects the vertical overlap between consecutive frames, and stitches
+them into one tall PNG. The `snapfile://` custom protocol serves library files and
+temporary images to the renderer; all writes and image processing happen in the
+main process.
+
+Cross-platform notes:
+
+- **Wayland**: global shortcuts rely on Electron's `globalShortcut`; on stock
+  Wayland sessions (GNOME/KDE) apps cannot grab arbitrary global hotkeys, so use
+  the tray menu or X11 session if shortcuts do not register. The Settings page
+  reports registration failures; screen capture itself works through the portal
+  when available.
+- **Windows**: captured physical pixels follow display scaling; multi-monitor
+  capture overlays are created per display.
+- **Tray**: Qt/StatusNotifier applets are required on Linux for the tray icon.
+  Without one, SnapShelf still runs; closing the window then quits normally.
+- The app is named **SnapShelf** and deliberately does not use the Screenpresso
+  name or branding.
+
+## License
+
+MIT
