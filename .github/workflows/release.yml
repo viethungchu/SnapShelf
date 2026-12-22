@@ -95,6 +95,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
             --title "SnapShelf $GITHUB_REF_NAME" \
             --generate-notes \
             artifacts/SnapShelf-*.AppImage \
