@@ -92,6 +92,8 @@ export interface Bootstrap {
   isPackaged: boolean;
 }
 
+export type UpdatePackageKind = 'appimage' | 'deb' | 'nsis' | 'portable' | 'dev' | 'unknown';
+
 export interface UpdateStatus {
   currentVersion: string;
   latestVersion: string | null;
@@ -100,6 +102,26 @@ export interface UpdateStatus {
   releaseName: string | null;
   publishedAt: string | null;
   checkedAt: string;
+  packageKind: UpdatePackageKind;
+  downloadUrl: string | null;
+  downloadName: string | null;
+  downloadSize: number | null;
+  error?: string;
+}
+
+export interface UpdateInstallProgress {
+  state: 'idle' | 'downloading' | 'verifying' | 'installing' | 'ready' | 'error';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  message: string;
+}
+
+export interface UpdateInstallResult {
+  ok: boolean;
+  action?: 'restarting' | 'installer-launched' | 'downloaded';
+  filePath?: string;
+  message?: string;
   error?: string;
 }
 
@@ -110,6 +132,7 @@ export interface GitHubReleasePayload {
   published_at?: unknown;
   draft?: unknown;
   prerelease?: unknown;
+  assets?: unknown;
 }
 
 export interface ShortcutUpdateResult {
@@ -258,6 +281,8 @@ export interface SnapShelfApi {
   updates: {
     check(force?: boolean): Promise<UpdateStatus>;
     openRelease(url: string): Promise<void>;
+    install(): Promise<UpdateInstallResult>;
+    onProgress(callback: (progress: UpdateInstallProgress) => void): Unsubscribe;
   };
   app: {
     openLibraryFolder(): Promise<void>;

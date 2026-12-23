@@ -17,6 +17,7 @@ import {
   type Display,
   type NativeImage,
 } from 'electron';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,6 +45,9 @@ import type {
   ShortcutErrors,
   ShortcutUpdateResult,
   ToastMessage,
+  UpdateInstallProgress,
+  UpdateInstallResult,
+  UpdatePackageKind,
   UpdateStatus,
 } from '../shared/types';
 import {
@@ -58,6 +62,7 @@ import {
   isAllowedReleaseUrl,
   updateFailureStatus,
 } from './updateCheck';
+import { downloadUpdateFile, safeUpdateFilename } from './updateInstall';
 import { DEFAULT_SHORTCUTS, Store, type LastRegion } from './store';
 
 const APP_NAME = 'SnapShelf';
@@ -1870,21 +1875,47 @@ ipcMain.handle('app:openLibraryFolder', async () => {
 
 const UPDATE_CACHE_MS = 10 * 60 * 1000;
 let cachedUpdate: { fetchedAt: number; status: UpdateStatus } | null = null;
+let activeUpdateInstall: Promise<UpdateInstallResult> | null = null;
+let pendingAfterQuit: (() => void) | null = null;
 
-ipcMain.handle('updates:check', async (_event, force = false): Promise<UpdateStatus> => {
+function currentPackageKind(): UpdatePackageKind {
+  const override = process.env.SNAPSHELF_PACKAGE_KIND;
+  if (
+    override === 'appimage' ||
+    override === 'deb' ||
+    override === 'nsis' ||
+    override === 'portable' ||
+    override === 'dev' ||
+    override === 'unknown'
+  ) {
+    return override;
+  }
+  if (!app.isPackaged) return 'dev';
+  if (process.platform === 'linux') return process.env.APPIMAGE ? 'appimage' : 'deb';
+  if (process.platform === 'win32') return process.env.PORTABLE_EXECUTABLE_FILE ? 'portable' : 'nsis';
+  return 'unknown';
+}
+
+async function checkForUpdatesInMain(force: boolean): Promise<UpdateStatus> {
   const currentVersion = app.getVersion();
+  const packageKind = currentPackageKind();
   if (process.env.SNAPSHELF_DISABLE_UPDATE_CHECK === '1') {
-    return updateFailureStatus(currentVersion, 'Update checks are disabled.');
+    return updateFailureStatus(currentVersion, 'Update checks are disabled.', packageKind);
   }
   if (!force && cachedUpdate && Date.now() - cachedUpdate.fetchedAt < UPDATE_CACHE_MS) {
     return cachedUpdate.status;
   }
   const status = await fetchUpdateStatus(currentVersion, {
     url: process.env.SNAPSHELF_UPDATE_FEED_URL || undefined,
+    packageKind,
   });
   if (!status.error) cachedUpdate = { fetchedAt: Date.now(), status };
   return status;
-});
+}
+
+ipcMain.handle('updates:check', async (_event, force = false): Promise<UpdateStatus> =>
+  checkForUpdatesInMain(Boolean(force)),
+);
 
 ipcMain.handle('updates:openRelease', async (_event, url: unknown) => {
   if (!isAllowedReleaseUrl(url)) {
@@ -1892,6 +1923,226 @@ ipcMain.handle('updates:openRelease', async (_event, url: unknown) => {
   }
   await shell.openExternal(url);
 });
+
+function sendUpdateProgress(progress: UpdateInstallProgress) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updates:progress', progress);
+  }
+}
+
+function uniqueDownloadPath(dir: string, filename: string): string {
+  const initial = path.join(dir, filename);
+  if (!fs.existsSync(initial)) return initial;
+  const ext = path.extname(filename);
+  const base = path.basename(filename, ext);
+  let i = 2;
+  let candidate = path.join(dir, `${base}-${i}${ext}`);
+  while (fs.existsSync(candidate)) {
+    i += 1;
+    candidate = path.join(dir, `${base}-${i}${ext}`);
+  }
+  return candidate;
+}
+
+interface UpdateTarget {
+  finalPath: string;
+  partPath: string;
+  replaceAppImage: boolean;
+}
+
+function resolveUpdateTarget(kind: UpdatePackageKind, filename: string): UpdateTarget {
+  if (kind === 'appimage' && process.env.APPIMAGE) {
+    try {
+      const appImagePath = fs.realpathSync(process.env.APPIMAGE);
+      const dir = path.dirname(appImagePath);
+      fs.accessSync(dir, fs.constants.W_OK);
+      return {
+        finalPath: appImagePath,
+        partPath: path.join(dir, `.${path.basename(appImagePath)}.update-${process.pid}.part`),
+        replaceAppImage: true,
+      };
+    } catch {
+      // Fall through to the Downloads folder when the AppImage location is read-only.
+    }
+  }
+  const downloads = app.getPath('downloads');
+  fs.mkdirSync(downloads, { recursive: true });
+  const finalPath = uniqueDownloadPath(downloads, filename);
+  return {
+    finalPath,
+    partPath: `${finalPath}.part-${process.pid}`,
+    replaceAppImage: false,
+  };
+}
+
+async function installUpdateInMain(): Promise<UpdateInstallResult> {
+  if (activeUpdateInstall) return activeUpdateInstall;
+  const task = (async (): Promise<UpdateInstallResult> => {
+    let partPath: string | null = null;
+    let target: UpdateTarget | null = null;
+    try {
+      const status = await checkForUpdatesInMain(false);
+      if (
+        !status.updateAvailable ||
+        !status.latestVersion ||
+        !status.downloadUrl ||
+        !status.downloadName
+      ) {
+        return {
+          ok: false,
+          error:
+            status.error ??
+            'No one-click update package is available for this build. Open the release page to download it.',
+        };
+      }
+      const filename = safeUpdateFilename(status.downloadName);
+      target = resolveUpdateTarget(status.packageKind, filename);
+      partPath = target.partPath;
+      sendUpdateProgress({
+        state: 'downloading',
+        percent: 0,
+        downloadedBytes: 0,
+        totalBytes: status.downloadSize,
+        message: `Downloading SnapShelf ${status.latestVersion}…`,
+      });
+      await downloadUpdateFile({
+        url: status.downloadUrl,
+        destinationPartPath: target.partPath,
+        expectedSize: status.downloadSize,
+        userAgent: `SnapShelf/${app.getVersion()}`,
+        onProgress: (progress) => {
+          sendUpdateProgress({
+            state: 'downloading',
+            percent: progress.percent,
+            downloadedBytes: progress.downloadedBytes,
+            totalBytes: progress.totalBytes,
+            message: `Downloading SnapShelf ${status.latestVersion}… ${progress.percent}%`,
+          });
+        },
+      });
+
+      const finishAtomicMove = () => {
+        if (!target) throw new Error('Update target was not resolved.');
+        // On Linux, rename() atomically replaces an existing AppImage. Other
+        // targets use a unique path in Downloads that does not exist yet.
+        fs.renameSync(target.partPath, target.finalPath);
+        if (process.platform !== 'win32') fs.chmodSync(target.finalPath, 0o755);
+        partPath = null;
+      };
+
+      if (status.packageKind === 'appimage' && target.replaceAppImage) {
+        sendUpdateProgress({
+          state: 'installing',
+          percent: 100,
+          downloadedBytes: status.downloadSize ?? 0,
+          totalBytes: status.downloadSize,
+          message: `Installing SnapShelf ${status.latestVersion} and restarting…`,
+        });
+        finishAtomicMove();
+        const newAppImage = target.finalPath;
+        pendingAfterQuit = () => {
+          // Wait until this process has released the single-instance lock, then
+          // launch the freshly replaced AppImage.
+          const child = spawn(
+            '/bin/sh',
+            [
+              '-c',
+              'while kill -0 "$2" 2>/dev/null; do sleep 0.2; done; exec "$1"',
+              'snapshelf-relaunch',
+              newAppImage,
+              String(process.pid),
+            ],
+            { detached: true, stdio: 'ignore' },
+          );
+          child.unref();
+        };
+        setTimeout(() => {
+          isQuitting = true;
+          app.quit();
+        }, 700);
+        return {
+          ok: true,
+          action: 'restarting',
+          filePath: newAppImage,
+          message: `Restarting with SnapShelf ${status.latestVersion}…`,
+        };
+      }
+
+      finishAtomicMove();
+      if (status.packageKind === 'nsis') {
+        sendUpdateProgress({
+          state: 'installing',
+          percent: 100,
+          downloadedBytes: status.downloadSize ?? 0,
+          totalBytes: status.downloadSize,
+          message: `Opening the SnapShelf ${status.latestVersion} installer…`,
+        });
+        const installerPath = target.finalPath;
+        pendingAfterQuit = () => {
+          const child = spawn(installerPath, [], { detached: true, stdio: 'ignore' });
+          child.unref();
+        };
+        setTimeout(() => {
+          isQuitting = true;
+          app.quit();
+        }, 700);
+        return {
+          ok: true,
+          action: 'installer-launched',
+          filePath: installerPath,
+          message: `Opening the SnapShelf ${status.latestVersion} installer…`,
+        };
+      }
+
+      shell.showItemInFolder(target.finalPath);
+      if (status.packageKind === 'deb') {
+        return {
+          ok: true,
+          action: 'downloaded',
+          filePath: target.finalPath,
+          message: `Downloaded SnapShelf ${status.latestVersion}. Open the .deb file to finish installing.`,
+        };
+      }
+      if (status.packageKind === 'portable') {
+        return {
+          ok: true,
+          action: 'downloaded',
+          filePath: target.finalPath,
+          message: `Downloaded SnapShelf ${status.latestVersion}. Quit SnapShelf, then replace your portable exe with the new file.`,
+        };
+      }
+      return {
+        ok: true,
+        action: 'downloaded',
+        filePath: target.finalPath,
+        message: `Downloaded SnapShelf ${status.latestVersion} to your Downloads folder.`,
+      };
+    } catch (error) {
+      if (partPath) {
+        try {
+          fs.rmSync(partPath, { force: true });
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      const message = errorMessage(error);
+      sendUpdateProgress({
+        state: 'error',
+        percent: 0,
+        downloadedBytes: 0,
+        totalBytes: null,
+        message,
+      });
+      return { ok: false, error: message };
+    } finally {
+      activeUpdateInstall = null;
+    }
+  })();
+  activeUpdateInstall = task;
+  return task;
+}
+
+ipcMain.handle('updates:install', async (): Promise<UpdateInstallResult> => installUpdateInMain());
 
 ipcMain.handle('app:copyText', async (_event, text: string) => {
   try {
@@ -1976,6 +2227,15 @@ if (!gotLock) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
     cleanupDir(tempRoot);
+    const launchAfterQuit = pendingAfterQuit;
+    pendingAfterQuit = null;
+    if (launchAfterQuit) {
+      try {
+        launchAfterQuit();
+      } catch (error) {
+        console.error('[updates] Could not launch the update after quitting:', error);
+      }
+    }
   });
 
   app.on('window-all-closed', () => {

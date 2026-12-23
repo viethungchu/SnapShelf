@@ -1,6 +1,11 @@
-import type { GitHubReleasePayload, UpdateStatus } from '../shared/types';
+import type {
+  GitHubReleasePayload,
+  UpdatePackageKind,
+  UpdateStatus,
+} from '../shared/types';
 
 export const RELEASES_PAGE_URL = 'https://github.com/viethungchu/SnapShelf/releases';
+export const RELEASES_DOWNLOAD_PREFIX = `${RELEASES_PAGE_URL}/download/`;
 export const LATEST_RELEASE_API_URL =
   'https://api.github.com/repos/viethungchu/SnapShelf/releases/latest';
 
@@ -77,7 +82,60 @@ export function isAllowedReleaseUrl(url: unknown): url is string {
   );
 }
 
-export function updateFailureStatus(currentVersion: string, error: string): UpdateStatus {
+export function isAllowedDownloadUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  return url.startsWith(RELEASES_DOWNLOAD_PREFIX);
+}
+
+export interface SelectedReleaseAsset {
+  name: string;
+  url: string;
+  size: number | null;
+}
+
+function assetMatchesKind(name: string, version: string, kind: UpdatePackageKind): boolean {
+  if (kind === 'appimage') {
+    return name.startsWith(`SnapShelf-${version}-`) && name.endsWith('.AppImage');
+  }
+  if (kind === 'deb') {
+    return name.startsWith(`SnapShelf-${version}-`) && name.endsWith('.deb');
+  }
+  if (kind === 'nsis') {
+    return name === `SnapShelf-Setup-${version}.exe`;
+  }
+  if (kind === 'portable') {
+    return name === `SnapShelf-${version}-portable.exe`;
+  }
+  return false;
+}
+
+/** Picks the installer/package matching the running build from release assets. */
+export function selectReleaseAsset(
+  assets: unknown,
+  version: string,
+  kind: UpdatePackageKind,
+): SelectedReleaseAsset | null {
+  if (!Array.isArray(assets) || kind === 'dev' || kind === 'unknown') return null;
+  const candidates = assets.filter(
+    (asset): asset is Record<string, unknown> =>
+      Boolean(asset) && typeof asset === 'object',
+  );
+  for (const asset of candidates) {
+    const name = typeof asset.name === 'string' ? asset.name : '';
+    const url = asset.browser_download_url;
+    if (!name || !isAllowedDownloadUrl(url)) continue;
+    if (!assetMatchesKind(name, version, kind)) continue;
+    const size = typeof asset.size === 'number' && Number.isFinite(asset.size) ? asset.size : null;
+    return { name, url, size };
+  }
+  return null;
+}
+
+export function updateFailureStatus(
+  currentVersion: string,
+  error: string,
+  packageKind: UpdatePackageKind = 'unknown',
+): UpdateStatus {
   return {
     currentVersion,
     latestVersion: null,
@@ -86,6 +144,10 @@ export function updateFailureStatus(currentVersion: string, error: string): Upda
     releaseName: null,
     publishedAt: null,
     checkedAt: new Date().toISOString(),
+    packageKind,
+    downloadUrl: null,
+    downloadName: null,
+    downloadSize: null,
     error,
   };
 }
@@ -94,12 +156,17 @@ export function buildUpdateStatus(
   release: GitHubReleasePayload,
   currentVersion: string,
   now: Date = new Date(),
+  packageKind: UpdatePackageKind = 'unknown',
 ): UpdateStatus {
   const rawTag = typeof release?.tag_name === 'string' ? release.tag_name.trim() : '';
   const parsed = parseVersion(rawTag);
   if (!rawTag || !parsed) {
     return {
-      ...updateFailureStatus(currentVersion, 'The latest release has an unrecognised version tag.'),
+      ...updateFailureStatus(
+        currentVersion,
+        'The latest release has an unrecognised version tag.',
+        packageKind,
+      ),
       checkedAt: now.toISOString(),
     };
   }
@@ -116,14 +183,22 @@ export function buildUpdateStatus(
     typeof release.published_at === 'string' && !Number.isNaN(Date.parse(release.published_at))
       ? release.published_at
       : null;
+  const updateAvailable = isNewerVersion(latestVersion, currentVersion);
+  const asset = updateAvailable
+    ? selectReleaseAsset(release.assets, latestVersion, packageKind)
+    : null;
   return {
     currentVersion,
     latestVersion,
-    updateAvailable: isNewerVersion(latestVersion, currentVersion),
+    updateAvailable,
     releaseUrl,
     releaseName,
     publishedAt,
     checkedAt: now.toISOString(),
+    packageKind,
+    downloadUrl: asset?.url ?? null,
+    downloadName: asset?.name ?? null,
+    downloadSize: asset?.size ?? null,
   };
 }
 
@@ -131,6 +206,7 @@ export interface FetchUpdateOptions {
   url?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  packageKind?: UpdatePackageKind;
 }
 
 /**
@@ -141,9 +217,14 @@ export async function fetchUpdateStatus(
   currentVersion: string,
   options: FetchUpdateOptions = {},
 ): Promise<UpdateStatus> {
+  const packageKind = options.packageKind ?? 'unknown';
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') {
-    return updateFailureStatus(currentVersion, 'Update checks are not available in this environment.');
+    return updateFailureStatus(
+      currentVersion,
+      'Update checks are not available in this environment.',
+      packageKind,
+    );
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 7000);
@@ -161,17 +242,18 @@ export async function fetchUpdateStatus(
         response.status === 404
           ? 'No published release was found.'
           : `GitHub returned HTTP ${response.status}.`;
-      return updateFailureStatus(currentVersion, message);
+      return updateFailureStatus(currentVersion, message, packageKind);
     }
     const payload = (await response.json()) as GitHubReleasePayload;
-    return buildUpdateStatus(payload, currentVersion);
+    return buildUpdateStatus(payload, currentVersion, new Date(), packageKind);
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      return updateFailureStatus(currentVersion, 'The update check timed out.');
+      return updateFailureStatus(currentVersion, 'The update check timed out.', packageKind);
     }
     return updateFailureStatus(
       currentVersion,
       'Could not reach GitHub Releases. Check your connection and try again.',
+      packageKind,
     );
   } finally {
     clearTimeout(timer);

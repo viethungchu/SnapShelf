@@ -68,7 +68,8 @@ SnapShelf's editor works on non-destructive layers over the original image:
 - **Start SnapShelf automatically** at login on Linux (XDG autostart) and
   Windows (Startup Apps), including installed, AppImage and portable builds.
 - **Settings** for PNG/JPEG output, JPEG quality, clipboard copy, editor
-  behaviour, delayed timer, library folder, global shortcuts and update checks.
+  behaviour, delayed timer, library folder, global shortcuts and one-click
+  update checks/downloads.
 - **Recordable global shortcuts** with conflict detection and reset to defaults.
 
 ![SnapShelf settings](images/settings.png)

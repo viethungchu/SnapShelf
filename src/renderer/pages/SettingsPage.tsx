@@ -217,6 +217,9 @@ export function SettingsPage() {
     updateStatus,
     updateChecking,
     openReleasePage,
+    updateProgress,
+    updateInstalling,
+    installUpdate,
   } = useApp();
   const [draft, setDraft] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
@@ -642,7 +645,7 @@ export function SettingsPage() {
                       <span className="setting-title">SnapShelf {bootstrap.version}</span>
                       <span className="setting-desc">
                         {bootstrap.isPackaged
-                          ? 'You are running an installed build. Updates are downloaded from the GitHub Releases page.'
+                          ? 'You are running an installed build. SnapShelf can download the matching update for this platform.'
                           : 'You are running a development build.'}
                       </span>
                     </div>
@@ -650,7 +653,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
-                        disabled={updateChecking}
+                        disabled={updateChecking || updateInstalling}
                         onClick={() => void checkForUpdates(true)}
                         data-testid="check-updates"
                       >
@@ -676,13 +679,59 @@ export function SettingsPage() {
                           <strong>SnapShelf {updateStatus.latestVersion} is available.</strong> You're on v
                           {updateStatus.currentVersion}.
                         </span>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          onClick={() => void openReleasePage(updateStatus.releaseUrl)}
-                        >
-                          Get the update
-                        </button>
+                        {updateStatus.downloadUrl && updateStatus.downloadName ? (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={updateInstalling || updateProgress?.state === 'ready'}
+                            onClick={() => void installUpdate()}
+                            data-testid="install-update"
+                          >
+                            {updateInstalling ? (
+                              <Loader2 size={14} className="spin" />
+                            ) : updateProgress?.state === 'ready' ? (
+                              <Check size={14} />
+                            ) : (
+                              <Download size={14} />
+                            )}
+                            {updateInstalling
+                              ? updateProgress?.state === 'installing'
+                                ? 'Installing…'
+                                : `Downloading ${updateProgress?.percent ?? 0}%…`
+                              : updateProgress?.state === 'ready'
+                                ? 'Downloaded'
+                                : updateStatus.packageKind === 'appimage' ||
+                                    updateStatus.packageKind === 'nsis'
+                                  ? 'Update now'
+                                  : 'Download update'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => void openReleasePage(updateStatus.releaseUrl)}
+                          >
+                            Open release page
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                    {updateProgress && updateProgress.state !== 'idle' ? (
+                      <div
+                        className={cx(
+                          'inline-banner compact',
+                          updateProgress.state === 'error' ? 'is-warning' : 'is-success',
+                        )}
+                        data-testid="update-progress"
+                      >
+                        {updateProgress.state === 'error' ? (
+                          <AlertCircle size={15} />
+                        ) : updateProgress.state === 'ready' ? (
+                          <Check size={15} />
+                        ) : (
+                          <Loader2 size={15} className="spin" />
+                        )}
+                        <span>{updateProgress.message}</span>
                       </div>
                     ) : null}
                   </div>

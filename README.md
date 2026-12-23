@@ -121,8 +121,12 @@ Non-destructive layers over the original image:
 - Recordable global shortcuts with duplicate/conflict detection and one-click
   reset to defaults.
 - **Updates:** checks GitHub Releases at startup (on by default) and shows a
-  dismissible update banner linking to the release page, plus a manual **Check
-  for updates** button. Turn automatic checks off for fully offline use.
+  dismissible update banner, plus a manual **Check for updates** button. On
+  Windows installed builds, **Update now** downloads the Setup installer and
+  opens it after SnapShelf quits; AppImage builds download, replace themselves
+  and restart automatically; `.deb` and portable builds download the matching
+  package to Downloads and reveal it. Development/unknown builds open the
+  release page. Turn automatic checks off for fully offline use.
 
 ### System integration
 
@@ -303,7 +307,7 @@ release already exists; delete the draft/release or publish a new tag.
 ## Tests
 
 ```bash
-npm run test:unit   # 22 unit tests for scrolling stitcher, auto-start + updates
+npm run test:unit   # 26 unit tests for scrolling stitcher, auto-start + updates
 npm run test:e2e    # builds, then runs the full Electron E2E suite (42 checks)
 npm test            # same as test:e2e
 ```
@@ -320,9 +324,12 @@ Bundles `src/main/imageUtils.ts`, `src/main/autoStart.ts` and `src/main/updateCh
   installed, portable (`PORTABLE_EXECUTABLE_FILE`) and development builds,
   writing/removing the desktop file, calling the Windows login-item API, and
   returning errors instead of throwing.
-- **Updates (6):** semver comparison including `v` prefixes and prereleases,
+- **Updates (10):** semver comparison including `v` prefixes and prereleases,
   newer/current/older release handling, invalid tags, release URL allow-listing,
-  successful GitHub API parsing, HTTP/network/timeout errors, and User-Agent.
+  matching release assets to each build type (AppImage, deb, NSIS, portable),
+  plain-filename checks, streaming download with progress/size verification,
+  partial-file cleanup on failures, successful GitHub API parsing, and
+  HTTP/network/timeout errors.
 
 ### End-to-end tests (`tests/e2e.mjs`)
 

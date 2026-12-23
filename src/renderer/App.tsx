@@ -7,6 +7,8 @@ import type {
   Settings,
   ShortcutErrors,
   ToastMessage,
+  UpdateInstallProgress,
+  UpdateInstallResult,
   UpdateStatus,
 } from '@shared/types';
 import { BrandMark } from '@/components/BrandMark';
@@ -68,6 +70,9 @@ export function MainApp() {
   const timers = useRef<number[]>([]);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateInstallProgress | null>(null);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const updateInstallingRef = useRef(false);
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() => {
     try {
       return window.localStorage.getItem(DISMISSED_UPDATE_KEY);
@@ -97,6 +102,7 @@ export function MainApp() {
     if (updateTaskRef.current) return updateTaskRef.current;
     const task = (async () => {
       setUpdateChecking(true);
+      setUpdateProgress(null);
       try {
         const status = await api.updates.check(force);
         setUpdateStatus(status);
@@ -110,6 +116,10 @@ export function MainApp() {
           releaseName: null,
           publishedAt: null,
           checkedAt: new Date().toISOString(),
+          packageKind: 'unknown',
+          downloadUrl: null,
+          downloadName: null,
+          downloadSize: null,
           error: error instanceof Error ? error.message : String(error),
         };
         setUpdateStatus(status);
@@ -135,6 +145,68 @@ export function MainApp() {
     },
     [toast, updateStatus?.releaseUrl],
   );
+
+  const installUpdate = useCallback(async (): Promise<UpdateInstallResult> => {
+    if (updateInstallingRef.current) {
+      return { ok: false, error: 'An update download is already in progress.' };
+    }
+    updateInstallingRef.current = true;
+    setUpdateInstalling(true);
+    setUpdateProgress({
+      state: 'downloading',
+      percent: 0,
+      downloadedBytes: 0,
+      totalBytes: updateStatus?.downloadSize ?? null,
+      message: 'Starting update download…',
+    });
+    try {
+      const result = await api.updates.install();
+      if (!result.ok) {
+        const message = result.error ?? 'The update could not be downloaded.';
+        setUpdateProgress({
+          state: 'error',
+          percent: 0,
+          downloadedBytes: 0,
+          totalBytes: updateStatus?.downloadSize ?? null,
+          message,
+        });
+        toast(message, 'error');
+      } else if (result.action === 'downloaded') {
+        const message = result.message ?? 'Update downloaded.';
+        setUpdateProgress({
+          state: 'ready',
+          percent: 100,
+          downloadedBytes: updateStatus?.downloadSize ?? 0,
+          totalBytes: updateStatus?.downloadSize ?? null,
+          message,
+        });
+        toast(message, 'success');
+      } else {
+        setUpdateProgress({
+          state: 'installing',
+          percent: 100,
+          downloadedBytes: updateStatus?.downloadSize ?? 0,
+          totalBytes: updateStatus?.downloadSize ?? null,
+          message: result.message ?? 'Installing update…',
+        });
+      }
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setUpdateProgress({
+        state: 'error',
+        percent: 0,
+        downloadedBytes: 0,
+        totalBytes: updateStatus?.downloadSize ?? null,
+        message,
+      });
+      toast(message, 'error');
+      return { ok: false, error: message };
+    } finally {
+      updateInstallingRef.current = false;
+      setUpdateInstalling(false);
+    }
+  }, [toast, updateStatus?.downloadSize]);
 
   const dismissUpdate = useCallback(() => {
     const version = updateStatus?.latestVersion;
@@ -172,6 +244,7 @@ export function MainApp() {
       api.onOpenEditor((id) => navigate(`/editor/${id}`)),
       api.onNavigate((path) => navigate(path)),
       api.onToast((payload) => toast(payload.message, payload.tone)),
+      api.updates.onProgress((payload) => setUpdateProgress(payload)),
     ];
 
     return () => {
@@ -237,6 +310,9 @@ export function MainApp() {
       checkForUpdates,
       openReleasePage,
       dismissUpdate,
+      updateProgress,
+      updateInstalling,
+      installUpdate,
     };
   }, [
     bootstrap,
@@ -253,6 +329,9 @@ export function MainApp() {
     checkForUpdates,
     openReleasePage,
     dismissUpdate,
+    updateProgress,
+    updateInstalling,
+    installUpdate,
   ]);
 
   if (fatal) {

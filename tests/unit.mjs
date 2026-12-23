@@ -78,6 +78,7 @@ export async function runUnitTests() {
   );
   const autoStart = await bundleModule('src/main/autoStart.ts', 'autoStart.cjs');
   const updateCheck = await bundleModule('src/main/updateCheck.ts', 'updateCheck.cjs');
+  const updateInstall = await bundleModule('src/main/updateInstall.ts', 'updateInstall.cjs');
   const results = [];
   const test = (name, fn) => {
     fn();
@@ -357,6 +358,156 @@ export async function runUnitTests() {
     );
     assert.equal(updateCheck.isAllowedReleaseUrl('https://github.com/other/SnapShelf/releases'), false);
     assert.equal(updateCheck.isAllowedReleaseUrl('javascript:alert(1)'), false);
+  });
+
+  test('release asset selection matches the running build type', () => {
+    const assets = [
+      {
+        name: 'SnapShelf-2.4.0-x86_64.AppImage',
+        browser_download_url:
+          'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-2.4.0-x86_64.AppImage',
+        size: 101,
+      },
+      {
+        name: 'SnapShelf-2.4.0-amd64.deb',
+        browser_download_url:
+          'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-2.4.0-amd64.deb',
+        size: 102,
+      },
+      {
+        name: 'SnapShelf-Setup-2.4.0.exe',
+        browser_download_url:
+          'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-Setup-2.4.0.exe',
+        size: 103,
+      },
+      {
+        name: 'SnapShelf-2.4.0-portable.exe',
+        browser_download_url:
+          'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-2.4.0-portable.exe',
+        size: 104,
+      },
+    ];
+    const payload = { tag_name: 'v2.4.0', assets };
+    for (const [kind, expectedName, expectedSize] of [
+      ['appimage', 'SnapShelf-2.4.0-x86_64.AppImage', 101],
+      ['deb', 'SnapShelf-2.4.0-amd64.deb', 102],
+      ['nsis', 'SnapShelf-Setup-2.4.0.exe', 103],
+      ['portable', 'SnapShelf-2.4.0-portable.exe', 104],
+    ]) {
+      const status = updateCheck.buildUpdateStatus(payload, '1.0.3', new Date(), kind);
+      assert.equal(status.packageKind, kind);
+      assert.equal(status.downloadName, expectedName);
+      assert.equal(status.downloadSize, expectedSize);
+      assert.equal(
+        status.downloadUrl,
+        `https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/${expectedName}`,
+      );
+    }
+    for (const kind of ['dev', 'unknown']) {
+      const status = updateCheck.buildUpdateStatus(payload, '1.0.3', new Date(), kind);
+      assert.equal(status.downloadUrl, null);
+    }
+    const rejected = updateCheck.buildUpdateStatus(
+      {
+        tag_name: 'v2.4.0',
+        assets: [
+          {
+            name: 'SnapShelf-Setup-2.4.0.exe',
+            browser_download_url: 'https://evil.example/SnapShelf-Setup-2.4.0.exe',
+          },
+        ],
+      },
+      '1.0.3',
+      new Date(),
+      'nsis',
+    );
+    assert.equal(rejected.downloadUrl, null);
+    assert.equal(
+      updateCheck.isAllowedDownloadUrl(
+        'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-Setup-2.4.0.exe',
+      ),
+      true,
+    );
+    assert.equal(updateCheck.isAllowedDownloadUrl('https://github.com/other/repo/releases/download/x'), false);
+  });
+
+  test('update asset filenames must be plain file names', () => {
+    assert.equal(updateInstall.safeUpdateFilename('SnapShelf-2.4.0-amd64.deb'), 'SnapShelf-2.4.0-amd64.deb');
+    for (const bad of ['', '..', '../evil.exe', 'nested/file.exe', 'bad:name.exe', 'a\\b.exe']) {
+      assert.throws(() => updateInstall.safeUpdateFilename(bad), /unsafe|no file name/i);
+    }
+  });
+
+  await asyncTest('downloads a release asset with progress and verifies its size', async () => {
+    const dir = fs.mkdtempSync(path.join(workDir, 'download-'));
+    const part = path.join(dir, 'SnapShelf-Setup-2.4.0.exe.part');
+    const progress = [];
+    const seen = [];
+    const payload = Buffer.from('hello world');
+    const response = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': String(payload.length) }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(payload.subarray(0, 5)));
+          controller.enqueue(new Uint8Array(payload.subarray(5)));
+          controller.close();
+        },
+      }),
+    };
+    const result = await updateInstall.downloadUpdateFile({
+      url: 'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-Setup-2.4.0.exe',
+      destinationPartPath: part,
+      expectedSize: payload.length,
+      userAgent: 'SnapShelf/1.0.3',
+      fetchImpl: async (url, init) => {
+        seen.push({ url, init });
+        return response;
+      },
+      onProgress: (value) => progress.push(value),
+    });
+    assert.equal(result.bytes, payload.length);
+    assert.equal(fs.readFileSync(part, 'utf8'), 'hello world');
+    assert.equal(progress[progress.length - 1].percent, 100);
+    assert.match(seen[0].init.headers['User-Agent'], /SnapShelf\/1\.0\.3/);
+  });
+
+  await asyncTest('download failures remove the partial file', async () => {
+    const dir = fs.mkdtempSync(path.join(workDir, 'download-fail-'));
+    const part = path.join(dir, 'SnapShelf-Setup-2.4.0.exe.part');
+    const shortBody = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(Buffer.from('short')));
+        controller.close();
+      },
+    });
+    await assert.rejects(
+      updateInstall.downloadUpdateFile({
+        url: 'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-Setup-2.4.0.exe',
+        destinationPartPath: part,
+        expectedSize: 100,
+        userAgent: 'SnapShelf/1.0.3',
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-length': '100' }),
+          body: shortBody,
+        }),
+      }),
+      /incomplete/i,
+    );
+    assert.equal(fs.existsSync(part), false);
+    await assert.rejects(
+      updateInstall.downloadUpdateFile({
+        url: 'https://github.com/viethungchu/SnapShelf/releases/download/v2.4.0/SnapShelf-Setup-2.4.0.exe',
+        destinationPartPath: part,
+        userAgent: 'SnapShelf/1.0.3',
+        fetchImpl: async () => new Response('nope', { status: 500 }),
+      }),
+      /HTTP 500/,
+    );
+    assert.equal(fs.existsSync(part), false);
   });
 
   await asyncTest('update check parses a successful GitHub release response', async () => {

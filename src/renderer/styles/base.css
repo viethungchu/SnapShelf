@@ -1086,6 +1086,36 @@ kbd {
   color: var(--ink);
 }
 
+.update-banner-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.update-banner-status.is-error {
+  color: #9e321c;
+}
+
+.update-banner-progress {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #f3d9cf;
+  overflow: hidden;
+}
+
+.update-banner-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--coral);
+  transition: width 0.15s linear;
+}
+
 .update-banner-actions {
   display: flex;
   align-items: center;
@@ -1104,9 +1134,13 @@ kbd {
   color: var(--muted);
 }
 
-.update-banner-dismiss:hover {
+.update-banner-dismiss:hover:not(:disabled) {
   background: rgba(24, 22, 20, 0.06);
   color: var(--text);
+}
+
+.update-banner-dismiss:disabled {
+  opacity: 0.4;
 }
 
 /* ---------------------------------------------------------------------------

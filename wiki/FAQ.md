@@ -38,6 +38,19 @@ banner in the window when a newer version exists. You can also open
 **Settings → Updates → Check for updates**. Turn off **Check for updates
 automatically** for fully offline use.
 
+The update banner's button is platform-aware:
+
+- **Windows installed build:** **Update now** downloads the new Setup `.exe`,
+  quits SnapShelf and opens the installer. Click through the installer to
+  finish; your captures and settings are kept.
+- **Linux AppImage:** **Update now** downloads the new AppImage, replaces the
+  current file and restarts SnapShelf automatically.
+- **Linux `.deb`:** **Download update** saves the new `.deb` to Downloads and
+  opens the folder; open the file with your software installer.
+- **Windows portable `.exe`:** **Download update** saves the new portable exe to
+  Downloads and opens the folder. Quit SnapShelf, then replace the old exe.
+- Development or unsupported builds open the GitHub Releases page instead.
+
 ## Which image formats are supported?
 
 Captures are saved as **PNG** or **JPEG** (quality 1–100), chosen in Settings.

@@ -321,6 +321,9 @@ async function run() {
       'release page opened externally',
     );
     pass('Update banner announces a newer release and opens its release page');
+    const noDirectPackage = await mainPage.evaluate(() => window.snapshelf.updates.install());
+    assert.equal(noDirectPackage.ok, false);
+    assert.match(noDirectPackage.error, /one-click update package|release page/i);
     await banner.getByRole('button', { name: 'Dismiss update notice' }).click();
     await waitUntil(
       async () => (await mainPage.locator('[data-testid="update-banner"]').count()) === 0,

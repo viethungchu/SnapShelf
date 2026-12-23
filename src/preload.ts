@@ -19,6 +19,8 @@ import type {
   SnapShelfApi,
   ToastMessage,
   Unsubscribe,
+  UpdateInstallProgress,
+  UpdateInstallResult,
   UpdateStatus,
 } from './shared/types';
 
@@ -82,6 +84,8 @@ const api: SnapShelfApi = {
   updates: {
     check: (force = false) => ipcRenderer.invoke('updates:check', force) as Promise<UpdateStatus>,
     openRelease: (url: string) => ipcRenderer.invoke('updates:openRelease', url) as Promise<void>,
+    install: () => ipcRenderer.invoke('updates:install') as Promise<UpdateInstallResult>,
+    onProgress: (callback) => subscribe<UpdateInstallProgress>('updates:progress', callback),
   },
   app: {
     openLibraryFolder: () => ipcRenderer.invoke('app:openLibraryFolder') as Promise<void>,

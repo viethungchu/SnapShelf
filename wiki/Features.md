@@ -113,9 +113,12 @@ Every setting saves automatically:
   Conflicts and unavailable shortcuts are flagged; **Reset to defaults** restores
   the original map.
 - **Updates:** checks GitHub Releases at startup (on by default) and shows a
-  dismissible banner with a link to the release page. **Check for updates**
-  runs a check on demand; automatic checks can be disabled for fully offline
-  use.
+  dismissible update banner. On Windows installed builds, **Update now**
+  downloads the Setup installer and opens it after SnapShelf quits; AppImage
+  builds replace themselves and restart automatically; `.deb` and portable
+  builds download the matching package to Downloads and reveal it.
+  **Check for updates** runs a check on demand; automatic checks can be
+  disabled for fully offline use.
 
 ## System integration
 

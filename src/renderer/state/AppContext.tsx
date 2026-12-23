@@ -6,6 +6,8 @@ import type {
   Settings,
   ShortcutErrors,
   ToastMessage,
+  UpdateInstallProgress,
+  UpdateInstallResult,
   UpdateStatus,
 } from '@shared/types';
 
@@ -24,6 +26,9 @@ export interface AppContextValue {
   checkForUpdates: (force?: boolean) => Promise<UpdateStatus>;
   openReleasePage: (url?: string | null) => Promise<void>;
   dismissUpdate: () => void;
+  updateProgress: UpdateInstallProgress | null;
+  updateInstalling: boolean;
+  installUpdate: () => Promise<UpdateInstallResult>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);
