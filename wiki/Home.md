@@ -86,6 +86,14 @@ Grab the latest signed-agnostic installers from
 | Windows x64 | `SnapShelf-Setup-<version>.exe` | Per-user installer, optional install folder |
 | Windows x64 | `SnapShelf-<version>-portable.exe` | Single-file portable build |
 
+> **Windows SmartScreen warning:** SnapShelf's Windows builds are not
+> code-signed yet, so SmartScreen may show "Von Microsoft Defender SmartScreen
+> wurde der Start einer unbekannten App verhindert…". To install:
+>
+> 1. Download only from the official [GitHub Releases](https://github.com/viethungchu/SnapShelf/releases/latest) page.
+> 2. On the SmartScreen dialog, click **Weitere Informationen**.
+> 3. Click **Trotzdem ausführen**.
+
 New to SnapShelf? Start with [Getting Started](Getting-Started).
 
 ## Learn more

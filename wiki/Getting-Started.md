@@ -45,10 +45,24 @@ Start Menu shortcuts. Silent install: `SnapShelf-Setup-<version>.exe /S`.
 Run `SnapShelf-<version>-portable.exe` directly. It unpacks into a temporary
 folder on launch and stores captures in your normal `Pictures\SnapShelf` folder.
 
-> **Unsigned builds:** SnapShelf's Windows binaries are not code-signed yet.
-> SmartScreen may show **Weitere Informationen → Trotzdem ausführen**
-> (**More info → Run anyway**). Only download from the official GitHub Releases
-> page. Some Linux desktops may ask you to trust the AppImage.
+### If Windows SmartScreen shows a warning
+
+SnapShelf's Windows binaries are not code-signed yet, so Microsoft Defender
+SmartScreen may show:
+
+> Von Microsoft Defender SmartScreen wurde der Start einer unbekannten App
+> verhindert. Die Ausführung dieser App stellt u. U. ein Risiko für den PC dar.
+
+This is an unknown-publisher warning, not a virus detection. To continue:
+
+1. Download only from the official
+   [GitHub Releases](https://github.com/viethungchu/SnapShelf/releases/latest)
+   page.
+2. On the SmartScreen dialog, click **Weitere Informationen**.
+3. Click **Trotzdem ausführen**.
+
+Some Linux desktops may also ask you to trust the AppImage; mark it executable
+with `chmod +x` and allow it to run if prompted.
 
 ## Your first capture
 
