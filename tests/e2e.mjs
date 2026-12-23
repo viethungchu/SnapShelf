@@ -20,6 +20,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -59,6 +60,9 @@ fs.mkdirSync(tempHome, { recursive: true });
 let display = process.env.DISPLAY || '';
 let ownedDisplay = [];
 let demoChild = null;
+let updateServer = null;
+let updateFeedUrl = '';
+let updateFeedRequests = [];
 const launchedApps = [];
 const pageErrors = [];
 const consoleErrors = [];
@@ -163,6 +167,27 @@ async function launchDemo() {
   await sleep(500);
 }
 
+async function startUpdateFeed() {
+  updateServer = http.createServer((req, res) => {
+    updateFeedRequests.push(req.url);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        tag_name: 'v99.0.0',
+        name: 'SnapShelf v99.0.0',
+        html_url: 'https://github.com/viethungchu/SnapShelf/releases/tag/v99.0.0',
+        published_at: '2026-12-23T12:00:00Z',
+      }),
+    );
+  });
+  await new Promise((resolve, reject) => {
+    updateServer.once('error', reject);
+    updateServer.listen(0, '127.0.0.1', resolve);
+  });
+  const address = updateServer.address();
+  updateFeedUrl = `http://127.0.0.1:${address.port}/latest`;
+}
+
 function main() {
   const appEnv = {
     ...process.env,
@@ -171,6 +196,7 @@ function main() {
     SNAPSHELF_USER_DATA: ud,
     SNAPSHELF_TEMP_DIR: tempSnapDir,
     SNAPSHELF_DISABLE_TRAY: '1',
+    SNAPSHELF_UPDATE_FEED_URL: updateFeedUrl,
   };
   return electron.launch({
     executablePath: electronPath,
@@ -187,7 +213,7 @@ async function run() {
 
   section('Unit tests: scrolling stitcher');
   const unitResults = await runUnitTests();
-  pass(`${unitResults.length} unit tests (scrolling stitch + auto-start)`);
+  pass(`${unitResults.length} unit tests (scrolling stitch + auto-start + updates)`);
 
   // Regression guard: clean builds used to omit tray.png because it was only
   // generated into the ignored dist-electron directory, leaving a blank tray.
@@ -214,6 +240,7 @@ async function run() {
     hasXdotool = false;
   }
   console.log(`  · display ${display}${hasXdotool ? '' : ' (xdotool not found: scrolling + shortcut checks will be limited)'}`);
+  await startUpdateFeed();
   await launchDemo();
 
   let app = await main();
@@ -270,6 +297,38 @@ async function run() {
   }
   await shot(mainPage, 'workspace-empty');
   pass('empty shelf and all six capture modes render');
+
+  // -------------------------------------------------------------------------
+  section('Updates: banner, release link, dismiss and settings');
+  {
+    const banner = mainPage.locator('[data-testid="update-banner"]');
+    await banner.waitFor({ timeout: 10000 });
+    assert.match(await banner.innerText(), /SnapShelf 99\.0\.0 is available/);
+    await shot(mainPage, 'update-banner');
+    await app.evaluate(({ shell }) => {
+      globalThis.__releaseUrls = [];
+      shell.openExternal = async (url) => {
+        globalThis.__releaseUrls.push(url);
+      };
+    });
+    await banner.getByRole('button', { name: /Download update/ }).click();
+    await waitUntil(
+      async () =>
+        (await app.evaluate(() => globalThis.__releaseUrls || [])).includes(
+          'https://github.com/viethungchu/SnapShelf/releases/tag/v99.0.0',
+        ),
+      5000,
+      'release page opened externally',
+    );
+    pass('Update banner announces a newer release and opens its release page');
+    await banner.getByRole('button', { name: 'Dismiss update notice' }).click();
+    await waitUntil(
+      async () => (await mainPage.locator('[data-testid="update-banner"]').count()) === 0,
+      5000,
+      'banner dismissed',
+    );
+    pass('Update banner can be dismissed without disabling update checks');
+  }
 
   // -------------------------------------------------------------------------
   section('Region capture: overlay cancel and drag');
@@ -854,6 +913,29 @@ async function run() {
     await mainPage.waitForFunction(() => document.querySelectorAll('.hotkey-error').length === 0, null, { timeout: 5000 });
     pass('Shortcut recording, conflict detection and Reset to defaults work');
 
+    await mainPage.locator('[data-testid="updates-card"]').scrollIntoViewIfNeeded();
+    await mainPage.waitForTimeout(250);
+    const updatesCard = mainPage.locator('[data-testid="updates-card"]');
+    assert.match(await updatesCard.innerText(), /Check for updates automatically/);
+    assert.match(await updatesCard.innerText(), /SnapShelf 99\.0\.0 is available/);
+    const requestsBefore = updateFeedRequests.length;
+    await mainPage.locator('[data-testid="check-updates"]').click();
+    await waitUntil(() => updateFeedRequests.length > requestsBefore, 6000, 'manual update check request');
+    await mainPage.waitForFunction(
+      () => !document.querySelector('[data-testid="check-updates"]')?.hasAttribute('disabled'),
+      null,
+      { timeout: 6000 },
+    );
+    assert.ok(updateFeedRequests.length > requestsBefore, 'manual check should bypass the cache');
+    await mainPage.locator('[data-testid="update-toggle-row"] .toggle').click();
+    await waitUntil(() => settings().checkForUpdates === false, 7000, 'automatic update check disabled');
+    await waitSaved();
+    await mainPage.locator('[data-testid="update-toggle-row"] .toggle').click();
+    await waitUntil(() => settings().checkForUpdates === true, 7000, 'automatic update check re-enabled');
+    await waitSaved();
+    await shot(mainPage, 'settings-updates');
+    pass('Settings shows update status, checks on demand and can disable automatic checks');
+
     await mainPage.locator('#settings-library').scrollIntoViewIfNeeded();
     await mainPage.waitForTimeout(250);
     const movedDir = path.join(tempBase, 'moved-library');
@@ -978,6 +1060,13 @@ try {
   if (demoChild) {
     try {
       demoChild.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+  }
+  if (updateServer) {
+    try {
+      updateServer.close();
     } catch {
       // ignore
     }

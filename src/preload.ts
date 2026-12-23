@@ -19,6 +19,7 @@ import type {
   SnapShelfApi,
   ToastMessage,
   Unsubscribe,
+  UpdateStatus,
 } from './shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): Unsubscribe {
@@ -77,6 +78,10 @@ const api: SnapShelfApi = {
   settings: {
     chooseFolder: () => ipcRenderer.invoke('settings:chooseFolder') as Promise<FolderResult | null>,
     update: (next: Settings) => ipcRenderer.invoke('settings:update', next) as Promise<ShortcutUpdateResult>,
+  },
+  updates: {
+    check: (force = false) => ipcRenderer.invoke('updates:check', force) as Promise<UpdateStatus>,
+    openRelease: (url: string) => ipcRenderer.invoke('updates:openRelease', url) as Promise<void>,
   },
   app: {
     openLibraryFolder: () => ipcRenderer.invoke('app:openLibraryFolder') as Promise<void>,

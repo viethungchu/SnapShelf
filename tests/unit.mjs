@@ -77,9 +77,15 @@ export async function runUnitTests() {
     'imageUtils.cjs',
   );
   const autoStart = await bundleModule('src/main/autoStart.ts', 'autoStart.cjs');
+  const updateCheck = await bundleModule('src/main/updateCheck.ts', 'updateCheck.cjs');
   const results = [];
   const test = (name, fn) => {
     fn();
+    results.push(name);
+    console.log(`  ✓ ${name}`);
+  };
+  const asyncTest = async (name, fn) => {
+    await fn();
     results.push(name);
     console.log(`  ✓ ${name}`);
   };
@@ -292,6 +298,120 @@ export async function runUnitTests() {
     );
     assert.equal(result.ok, false);
     assert.match(result.error, /ENOTDIR|not a directory/i);
+  });
+
+  // -------------------------------------------------------------------------
+  // Update checks (version comparison, release parsing, GitHub fetch)
+  // -------------------------------------------------------------------------
+  test('version comparison understands semver, v prefixes and prereleases', () => {
+    assert.equal(updateCheck.compareVersions('1.0.3', '1.0.2'), 1);
+    assert.equal(updateCheck.compareVersions('1.10.0', '1.9.9'), 1);
+    assert.equal(updateCheck.compareVersions('v2.0.0', '2.0.0'), 0);
+    assert.equal(updateCheck.compareVersions('1.0.0', '1.0.1'), -1);
+    assert.equal(updateCheck.compareVersions('1.0.0-beta.1', '1.0.0'), -1);
+    assert.equal(updateCheck.compareVersions('1.0.0-beta.2', '1.0.0-beta.1'), 1);
+    assert.equal(updateCheck.compareVersions('1.0', '1.0.0'), 0);
+    assert.equal(updateCheck.compareVersions('not-a-version', '1.0.0'), 0);
+  });
+
+  test('update status marks a newer release as available', () => {
+    const status = updateCheck.buildUpdateStatus(
+      {
+        tag_name: 'v2.4.0',
+        name: 'SnapShelf 2.4.0',
+        html_url: 'https://github.com/viethungchu/SnapShelf/releases/tag/v2.4.0',
+        published_at: '2026-12-23T12:00:00Z',
+      },
+      '1.0.3',
+      new Date('2026-12-23T12:05:00Z'),
+    );
+    assert.equal(status.latestVersion, '2.4.0');
+    assert.equal(status.releaseName, 'SnapShelf 2.4.0');
+    assert.equal(status.updateAvailable, true);
+    assert.equal(status.error, undefined);
+    assert.equal(status.releaseUrl, 'https://github.com/viethungchu/SnapShelf/releases/tag/v2.4.0');
+    assert.equal(status.checkedAt, '2026-12-23T12:05:00.000Z');
+  });
+
+  test('update status treats the current or older release as up to date', () => {
+    const current = updateCheck.buildUpdateStatus({ tag_name: 'v1.0.3' }, '1.0.3');
+    assert.equal(current.updateAvailable, false);
+    assert.equal(current.latestVersion, '1.0.3');
+    const older = updateCheck.buildUpdateStatus({ tag_name: 'v1.0.2' }, '1.0.3');
+    assert.equal(older.updateAvailable, false);
+  });
+
+  test('update status rejects an invalid tag and non-repository release links', () => {
+    const invalid = updateCheck.buildUpdateStatus({ tag_name: 'nightly' }, '1.0.3');
+    assert.equal(invalid.updateAvailable, false);
+    assert.match(invalid.error, /unrecognised version/i);
+    const foreign = updateCheck.buildUpdateStatus(
+      { tag_name: 'v2.0.0', html_url: 'https://evil.example/releases/tag/v2.0.0' },
+      '1.0.3',
+    );
+    assert.equal(foreign.releaseUrl, updateCheck.RELEASES_PAGE_URL);
+    assert.equal(updateCheck.isAllowedReleaseUrl('https://github.com/viethungchu/SnapShelf/releases'), true);
+    assert.equal(
+      updateCheck.isAllowedReleaseUrl('https://github.com/viethungchu/SnapShelf/releases/tag/v1.0.4'),
+      true,
+    );
+    assert.equal(updateCheck.isAllowedReleaseUrl('https://github.com/other/SnapShelf/releases'), false);
+    assert.equal(updateCheck.isAllowedReleaseUrl('javascript:alert(1)'), false);
+  });
+
+  await asyncTest('update check parses a successful GitHub release response', async () => {
+    const seen = [];
+    const status = await updateCheck.fetchUpdateStatus('1.0.3', {
+      fetchImpl: async (url, init) => {
+        seen.push({ url, headers: init.headers });
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v3.1.0',
+            name: 'SnapShelf v3.1.0',
+            html_url: 'https://github.com/viethungchu/SnapShelf/releases/tag/v3.1.0',
+            published_at: '2026-12-24T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+    assert.equal(status.updateAvailable, true);
+    assert.equal(status.latestVersion, '3.1.0');
+    assert.equal(seen[0].url, updateCheck.LATEST_RELEASE_API_URL);
+    assert.match(seen[0].headers['User-Agent'], /SnapShelf\/1\.0\.3/);
+  });
+
+  await asyncTest('update check returns friendly errors for HTTP failures and timeouts', async () => {
+    const notFound = await updateCheck.fetchUpdateStatus('1.0.3', {
+      fetchImpl: async () => new Response('{}', { status: 404 }),
+    });
+    assert.equal(notFound.updateAvailable, false);
+    assert.match(notFound.error, /No published release/i);
+
+    const rateLimited = await updateCheck.fetchUpdateStatus('1.0.3', {
+      fetchImpl: async () => new Response('{}', { status: 403 }),
+    });
+    assert.match(rateLimited.error, /HTTP 403/);
+
+    const offline = await updateCheck.fetchUpdateStatus('1.0.3', {
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed');
+      },
+    });
+    assert.match(offline.error, /Could not reach GitHub Releases/i);
+
+    const timedOut = await updateCheck.fetchUpdateStatus('1.0.3', {
+      timeoutMs: 10,
+      fetchImpl: (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal.addEventListener('abort', () => {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            reject(error);
+          });
+        }),
+    });
+    assert.match(timedOut.error, /timed out/i);
   });
 
   fs.rmSync(workDir, { recursive: true, force: true });

@@ -6,6 +6,7 @@ import type {
   Settings,
   ShortcutErrors,
   ToastMessage,
+  UpdateStatus,
 } from '@shared/types';
 
 export interface AppContextValue {
@@ -17,6 +18,12 @@ export interface AppContextValue {
   launchCapture: (mode: CaptureMode) => Promise<void>;
   toast: (message: string, tone?: ToastMessage['tone']) => void;
   navigateTo: (path: string) => void;
+  updateStatus: UpdateStatus | null;
+  updateChecking: boolean;
+  updateBannerVisible: boolean;
+  checkForUpdates: (force?: boolean) => Promise<UpdateStatus>;
+  openReleasePage: (url?: string | null) => Promise<void>;
+  dismissUpdate: () => void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

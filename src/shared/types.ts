@@ -76,6 +76,7 @@ export interface Settings {
   openEditorAfterCapture: boolean;
   closeToTray: boolean;
   launchAtStartup: boolean;
+  checkForUpdates: boolean;
   delayedSeconds: number;
   libraryDir: string;
   shortcuts: ShortcutMap;
@@ -89,6 +90,26 @@ export interface Bootstrap {
   hasLastRegion: boolean;
   shortcutErrors: ShortcutErrors;
   isPackaged: boolean;
+}
+
+export interface UpdateStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+  releaseName: string | null;
+  publishedAt: string | null;
+  checkedAt: string;
+  error?: string;
+}
+
+export interface GitHubReleasePayload {
+  tag_name?: unknown;
+  name?: unknown;
+  html_url?: unknown;
+  published_at?: unknown;
+  draft?: unknown;
+  prerelease?: unknown;
 }
 
 export interface ShortcutUpdateResult {
@@ -233,6 +254,10 @@ export interface SnapShelfApi {
   settings: {
     chooseFolder(): Promise<FolderResult | null>;
     update(next: Settings): Promise<ShortcutUpdateResult>;
+  };
+  updates: {
+    check(force?: boolean): Promise<UpdateStatus>;
+    openRelease(url: string): Promise<void>;
   };
   app: {
     openLibraryFolder(): Promise<void>;

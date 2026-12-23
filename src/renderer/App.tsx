@@ -7,6 +7,7 @@ import type {
   Settings,
   ShortcutErrors,
   ToastMessage,
+  UpdateStatus,
 } from '@shared/types';
 import { BrandMark } from '@/components/BrandMark';
 import { api, cx } from '@/lib/api';
@@ -21,6 +22,8 @@ interface ToastEntry {
   message: string;
   tone: ToastMessage['tone'];
 }
+
+const DISMISSED_UPDATE_KEY = 'snapshelf.dismissedUpdateVersion';
 
 function ToastHost({ toasts, dismiss }: { toasts: ToastEntry[]; dismiss: (id: number) => void }) {
   return (
@@ -63,6 +66,18 @@ export function MainApp() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const nextToastId = useRef(1);
   const timers = useRef<number[]>([]);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(DISMISSED_UPDATE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const updateTaskRef = useRef<Promise<UpdateStatus> | null>(null);
+  const versionRef = useRef('');
+  const autoUpdateCheckedRef = useRef(false);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -78,12 +93,67 @@ export function MainApp() {
     [dismissToast],
   );
 
+  const checkForUpdates = useCallback(async (force = false): Promise<UpdateStatus> => {
+    if (updateTaskRef.current) return updateTaskRef.current;
+    const task = (async () => {
+      setUpdateChecking(true);
+      try {
+        const status = await api.updates.check(force);
+        setUpdateStatus(status);
+        return status;
+      } catch (error) {
+        const status: UpdateStatus = {
+          currentVersion: versionRef.current,
+          latestVersion: null,
+          updateAvailable: false,
+          releaseUrl: null,
+          releaseName: null,
+          publishedAt: null,
+          checkedAt: new Date().toISOString(),
+          error: error instanceof Error ? error.message : String(error),
+        };
+        setUpdateStatus(status);
+        return status;
+      } finally {
+        setUpdateChecking(false);
+        updateTaskRef.current = null;
+      }
+    })();
+    updateTaskRef.current = task;
+    return task;
+  }, []);
+
+  const openReleasePage = useCallback(
+    async (url?: string | null) => {
+      const target = url || updateStatus?.releaseUrl;
+      if (!target) return;
+      try {
+        await api.updates.openRelease(target);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : String(error), 'error');
+      }
+    },
+    [toast, updateStatus?.releaseUrl],
+  );
+
+  const dismissUpdate = useCallback(() => {
+    const version = updateStatus?.latestVersion;
+    if (!version) return;
+    try {
+      window.localStorage.setItem(DISMISSED_UPDATE_KEY, version);
+    } catch {
+      // localStorage may be unavailable in restricted profiles; dismissing still works this session.
+    }
+    setDismissedUpdateVersion(version);
+  }, [updateStatus?.latestVersion]);
+
   useEffect(() => {
     let cancelled = false;
     api
       .bootstrap()
       .then((data) => {
         if (cancelled) return;
+        versionRef.current = data.version;
         setBootstrap(data);
         setItems(data.items);
         setSettings(data.settings);
@@ -111,6 +181,13 @@ export function MainApp() {
     };
   }, [toast]);
 
+  useEffect(() => {
+    if (!bootstrap || !settings) return;
+    if (!settings.checkForUpdates || autoUpdateCheckedRef.current) return;
+    autoUpdateCheckedRef.current = true;
+    void checkForUpdates(false);
+  }, [bootstrap, settings, checkForUpdates]);
+
   const isEditor = route.path.startsWith('/editor/');
   useEffect(() => {
     if (!bootstrap) return;
@@ -137,6 +214,12 @@ export function MainApp() {
     [toast],
   );
 
+  const updateBannerVisible = Boolean(
+    updateStatus?.updateAvailable &&
+      updateStatus.latestVersion &&
+      updateStatus.latestVersion !== dismissedUpdateVersion,
+  );
+
   const contextValue = useMemo<AppContextValue | null>(() => {
     if (!bootstrap || !settings) return null;
     return {
@@ -148,8 +231,29 @@ export function MainApp() {
       launchCapture,
       toast,
       navigateTo,
+      updateStatus,
+      updateChecking,
+      updateBannerVisible,
+      checkForUpdates,
+      openReleasePage,
+      dismissUpdate,
     };
-  }, [bootstrap, items, settings, shortcutErrors, busyMode, launchCapture, toast, navigateTo]);
+  }, [
+    bootstrap,
+    items,
+    settings,
+    shortcutErrors,
+    busyMode,
+    launchCapture,
+    toast,
+    navigateTo,
+    updateStatus,
+    updateChecking,
+    updateBannerVisible,
+    checkForUpdates,
+    openReleasePage,
+    dismissUpdate,
+  ]);
 
   if (fatal) {
     return (

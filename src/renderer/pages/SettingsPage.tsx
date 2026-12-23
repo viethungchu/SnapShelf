@@ -4,12 +4,14 @@ import {
   Camera,
   Check,
   FolderInput,
+  Download,
   FolderOpen,
   HardDrive,
   Info,
   Keyboard,
   Loader2,
   Power,
+  RefreshCw,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ import {
 import { BrandMark } from '@/components/BrandMark';
 import { Sidebar } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { Kbd, Toggle } from '@/components/ui';
 import { api, cx } from '@/lib/api';
 import { formatBytes, shortcutParts } from '@/lib/format';
@@ -204,7 +207,17 @@ function HotkeyInput({
 }
 
 export function SettingsPage() {
-  const { settings, items, shortcutErrors, bootstrap, toast } = useApp();
+  const {
+    settings,
+    items,
+    shortcutErrors,
+    bootstrap,
+    toast,
+    checkForUpdates,
+    updateStatus,
+    updateChecking,
+    openReleasePage,
+  } = useApp();
   const [draft, setDraft] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -328,6 +341,8 @@ export function SettingsPage() {
                 automatically.
               </p>
             </header>
+
+            <UpdateBanner />
 
             {saveError ? (
               <div className="inline-banner is-error">
@@ -598,6 +613,82 @@ export function SettingsPage() {
                 </div>
               </section>
 
+              <section className="settings-card" aria-labelledby="settings-updates" data-testid="updates-card">
+                <div className="settings-card-head">
+                  <span className="settings-icon tone-amber">
+                    <RefreshCw size={19} />
+                  </span>
+                  <div>
+                    <h2 id="settings-updates">Updates</h2>
+                    <p>Know when a new SnapShelf version is ready.</p>
+                  </div>
+                </div>
+                <div className="settings-body">
+                  <div className="setting-row" data-testid="update-toggle-row">
+                    <div className="setting-copy">
+                      <span className="setting-title">Check for updates automatically</span>
+                      <span className="setting-desc">
+                        Ask GitHub Releases for the latest version when SnapShelf starts. No capture data is sent; turn off for fully offline use.
+                      </span>
+                    </div>
+                    <Toggle
+                      checked={draft.checkForUpdates}
+                      onChange={(next) => update({ checkForUpdates: next })}
+                      label="Check for updates automatically"
+                    />
+                  </div>
+                  <div className="setting-row setting-row-stack">
+                    <div className="setting-copy">
+                      <span className="setting-title">SnapShelf {bootstrap.version}</span>
+                      <span className="setting-desc">
+                        {bootstrap.isPackaged
+                          ? 'You are running an installed build. Updates are downloaded from the GitHub Releases page.'
+                          : 'You are running a development build.'}
+                      </span>
+                    </div>
+                    <div className="update-check-row">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={updateChecking}
+                        onClick={() => void checkForUpdates(true)}
+                        data-testid="check-updates"
+                      >
+                        {updateChecking ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                        {updateChecking ? 'Checking…' : 'Check for updates'}
+                      </button>
+                      {updateStatus && !updateStatus.error && !updateStatus.updateAvailable ? (
+                        <span className="update-check-note is-ok" data-testid="update-up-to-date">
+                          <Check size={14} /> You're up to date
+                        </span>
+                      ) : null}
+                    </div>
+                    {updateStatus?.error ? (
+                      <div className="inline-banner is-warning compact" data-testid="update-error">
+                        <AlertCircle size={15} />
+                        <span>{updateStatus.error}</span>
+                      </div>
+                    ) : null}
+                    {updateStatus?.updateAvailable && updateStatus.latestVersion ? (
+                      <div className="inline-banner is-success compact" data-testid="update-available">
+                        <Download size={15} />
+                        <span>
+                          <strong>SnapShelf {updateStatus.latestVersion} is available.</strong> You're on v
+                          {updateStatus.currentVersion}.
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => void openReleasePage(updateStatus.releaseUrl)}
+                        >
+                          Get the update
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </section>
+
               <div className="about-card">
                 <BrandMark size={46} />
                 <div className="about-copy">
@@ -605,7 +696,7 @@ export function SettingsPage() {
                   <span>A calm, capable screenshot studio for Windows and Linux.</span>
                 </div>
                 <div className="about-chips">
-                  <span>100% offline</span>
+                  <span>No telemetry</span>
                   <span>Windows &amp; Linux</span>
                   <span>{bootstrap.isPackaged ? 'Installed build' : 'Development build'}</span>
                 </div>

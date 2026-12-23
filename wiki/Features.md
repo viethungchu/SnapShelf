@@ -112,6 +112,10 @@ Every setting saves automatically:
 - **Global shortcuts:** click a shortcut field, press a combination, and save.
   Conflicts and unavailable shortcuts are flagged; **Reset to defaults** restores
   the original map.
+- **Updates:** checks GitHub Releases at startup (on by default) and shows a
+  dismissible banner with a link to the release page. **Check for updates**
+  runs a check on demand; automatic checks can be disabled for fully offline
+  use.
 
 ## System integration
 
@@ -120,8 +124,9 @@ Every setting saves automatically:
 - **Global shortcuts:** capture or open the workspace from any application.
 - **Autostart:** optional launch at login on Linux and Windows, using the
   platform's native mechanism (XDG autostart / Windows login item).
-- **Local-only:** captures never leave your machine; the app makes no network
-  requests.
+- **Local-only:** captures never leave your machine. The only network request
+  is the optional GitHub Releases update check (no capture data is sent) and it
+  can be turned off in Settings.
 
 ## Data and privacy
 

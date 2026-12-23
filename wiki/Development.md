@@ -65,16 +65,16 @@ npm start                 # build + launch Electron
 ## Tests
 
 ```bash
-npm run test:unit   # 16 unit tests for the scrolling stitcher + auto-start helpers
-npm run test:e2e    # builds, then runs the full Electron E2E suite (39 checks)
+npm run test:unit   # 22 unit tests for scrolling stitcher, auto-start + updates
+npm run test:e2e    # builds, then runs the full Electron E2E suite (42 checks)
 npm test            # same as test:e2e
 ```
 
 The E2E suite drives the real Electron app with Playwright: all six capture
 modes, the complete editor tool set, crop/rotate/undo/redo, workspace import,
 paste, search, sort, favorites, rename, delete, settings, autostart, shortcut
-conflicts, library migration, scrolling stitch + duplicate detection, tray
-behaviour and global shortcuts. It runs headlessly by starting Xvfb (`:98`) and
+conflicts, update banner/settings, library migration, scrolling stitch +
+duplicate detection, tray behaviour and global shortcuts. It runs headlessly by starting Xvfb (`:98`) and
 openbox when `DISPLAY` is unset.
 
 Useful environment flags:
@@ -83,6 +83,8 @@ Useful environment flags:
 - `E2E_SHOTS=<dir>` changes where screenshots are written (default
   `test-results/e2e`).
 - `SNAPSHELF_DISABLE_TRAY=1` skips tray creation.
+- `SNAPSHELF_DISABLE_UPDATE_CHECK=1` disables update checks;
+  `SNAPSHELF_UPDATE_FEED_URL` overrides the release feed URL for tests.
 - `SNAPSHELF_USER_DATA` and `SNAPSHELF_TEMP_DIR` override paths for testing.
 
 ## Packaging

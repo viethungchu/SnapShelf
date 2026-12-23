@@ -22,6 +22,7 @@ import {
 import type { CaptureItem, CaptureMode } from '@shared/types';
 import { Sidebar, type WorkspaceFilter } from '@/components/Sidebar';
 import { Topbar } from '@/components/Topbar';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { Kbd, Modal } from '@/components/ui';
 import { api, cx, snapUrl } from '@/lib/api';
 import {
@@ -433,6 +434,7 @@ export function WorkspacePage() {
         />
         <div className="page-scroll">
           <div className="workspace-content">
+            <UpdateBanner />
             <header className="workspace-head">
               <div className="workspace-head-copy">
                 <div className="eyebrow">

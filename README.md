@@ -120,6 +120,9 @@ Non-destructive layers over the original image:
   new folder automatically.
 - Recordable global shortcuts with duplicate/conflict detection and one-click
   reset to defaults.
+- **Updates:** checks GitHub Releases at startup (on by default) and shows a
+  dismissible update banner linking to the release page, plus a manual **Check
+  for updates** button. Turn automatic checks off for fully offline use.
 
 ### System integration
 
@@ -191,12 +194,17 @@ The shipped artifacts and test suite target Windows and Linux.
 | Logs | `<userData>/logs` |
 
 `state.json` stores settings, the capture index, the last region and is written
-atomically. Captures are never uploaded anywhere; the app makes no network
-requests.
+atomically. Captures are never uploaded anywhere. SnapShelf makes no network
+request except the optional update check against the GitHub Releases API when
+**Check for updates automatically** is on (default) or when you press **Check
+for updates**; it sends no capture data or identifiers. Turn automatic checks
+off for fully offline use.
 
 Advanced overrides (mainly for tests): `SNAPSHELF_USER_DATA` changes the
 `userData` folder, `SNAPSHELF_TEMP_DIR` changes the scratch folder for overlay
-frames, and `SNAPSHELF_DISABLE_TRAY=1` skips tray creation.
+frames, `SNAPSHELF_DISABLE_TRAY=1` skips tray creation,
+`SNAPSHELF_DISABLE_UPDATE_CHECK=1` disables update checks, and
+`SNAPSHELF_UPDATE_FEED_URL` points update checks at a local fixture.
 
 ---
 
@@ -295,14 +303,14 @@ release already exists; delete the draft/release or publish a new tag.
 ## Tests
 
 ```bash
-npm run test:unit   # 16 unit tests for scrolling stitcher + auto-start helpers
-npm run test:e2e    # builds, then runs the full Electron E2E suite (39 checks)
+npm run test:unit   # 22 unit tests for scrolling stitcher, auto-start + updates
+npm run test:e2e    # builds, then runs the full Electron E2E suite (42 checks)
 npm test            # same as test:e2e
 ```
 
 ### Unit tests (`tests/unit.mjs`)
 
-Bundles `src/main/imageUtils.ts` and `src/main/autoStart.ts` with esbuild.
+Bundles `src/main/imageUtils.ts`, `src/main/autoStart.ts` and `src/main/updateCheck.ts` with esbuild.
 
 - **Scrolling stitcher (7):** 60 px overlap, 30 px (minimum) overlap, identical
   frames, fewer than 10 new rows, unrelated frames appended with no overlap,
@@ -312,6 +320,9 @@ Bundles `src/main/imageUtils.ts` and `src/main/autoStart.ts` with esbuild.
   installed, portable (`PORTABLE_EXECUTABLE_FILE`) and development builds,
   writing/removing the desktop file, calling the Windows login-item API, and
   returning errors instead of throwing.
+- **Updates (6):** semver comparison including `v` prefixes and prereleases,
+  newer/current/older release handling, invalid tags, release URL allow-listing,
+  successful GitHub API parsing, HTTP/network/timeout errors, and User-Agent.
 
 ### End-to-end tests (`tests/e2e.mjs`)
 
@@ -329,8 +340,9 @@ Drives the real Electron app via Playwright:
    wheel scrolling and overlap stitching, duplicate detection, settings
    (real mouse-wheel scrolling down to the shortcut editor, JPEG quality, 5 s
    delay, clipboard, auto-start file create/remove, shortcut conflict + reset,
-   library folder migration, editor-off + JPEG capture), and tray
-   close-to-tray / second-instance restore, and the bundled tray icon assets.
+   update banner/link/dismiss, update settings check + toggle, library folder
+   migration, editor-off + JPEG capture), tray close-to-tray / second-instance
+   restore, and the bundled tray icon assets.
 5. Saves numbered screenshots to `test-results/e2e/` and fails on any uncaught
    page error or console error.
 
@@ -348,7 +360,7 @@ display is 1440×900 (the capture-size assertions assume that resolution).
 ### What was verified during development
 
 - `npm run typecheck` and `npm run build` pass.
-- `npm run test:e2e` passes: **39 checks**, no page or console errors.
+- `npm run test:e2e` passes: **42 checks**, no page or console errors.
 - Linux packages: `dpkg -i` installs cleanly; both the installed
   `/opt/SnapShelf/snapshelf` and the AppImage were launched from the packaged asar
   with Playwright (`isPackaged: true`) and completed a full-screen capture.

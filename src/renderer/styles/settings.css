@@ -506,6 +506,36 @@
   color: #86570c;
 }
 
+.inline-banner.is-success {
+  background: #eaf8f2;
+  border-color: #bfe6d8;
+  color: #176e53;
+}
+
+.inline-banner .btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.update-check-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.update-check-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.update-check-note.is-ok {
+  color: #1a7c5d;
+}
+
 .inline-banner.compact {
   align-items: center;
   margin: 8px 0 4px;

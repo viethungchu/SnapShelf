@@ -1044,6 +1044,71 @@ kbd {
   color: #7c7368;
 }
 
+
+/* Update notice */
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid #f3c8b7;
+  background: linear-gradient(135deg, #fff7f1 0%, #fffdf9 100%);
+  box-shadow: var(--shadow-sm);
+}
+
+.update-banner-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--coral-soft);
+  color: var(--coral-deep);
+}
+
+.update-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.update-banner-copy strong {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.update-banner-dismiss {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.update-banner-dismiss:hover {
+  background: rgba(24, 22, 20, 0.06);
+  color: var(--text);
+}
+
 /* ---------------------------------------------------------------------------
    Main area & topbar
 --------------------------------------------------------------------------- */

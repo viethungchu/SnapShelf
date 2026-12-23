@@ -19,7 +19,7 @@ library.
 - **Scrolling capture built in.** Select a region, scroll the page, and SnapShelf
   stitches the frames into one tall image.
 - **Privacy first.** Everything runs locally. There is no telemetry, no account
-  and no network upload.
+  and no network upload; the optional GitHub update check can be turned off.
 - **Fast to reach.** Global shortcuts, a tray menu and a single-instance app keep
   capture one keypress away.
 
@@ -68,7 +68,7 @@ SnapShelf's editor works on non-destructive layers over the original image:
 - **Start SnapShelf automatically** at login on Linux (XDG autostart) and
   Windows (Startup Apps), including installed, AppImage and portable builds.
 - **Settings** for PNG/JPEG output, JPEG quality, clipboard copy, editor
-  behaviour, delayed timer, library folder and global shortcuts.
+  behaviour, delayed timer, library folder, global shortcuts and update checks.
 - **Recordable global shortcuts** with conflict detection and reset to defaults.
 
 ![SnapShelf settings](images/settings.png)

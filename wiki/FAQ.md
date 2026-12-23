@@ -9,7 +9,9 @@ or commercially, inspect the code and contribute on
 ## Does SnapShelf send my screenshots anywhere?
 
 No. Capture, editing, thumbnail generation and storage all happen locally in the
-app. SnapShelf has no accounts, telemetry or network uploads.
+app. SnapShelf has no accounts, telemetry or network uploads. The only network
+request is the optional update check against GitHub Releases, which sends no
+capture data and can be disabled in **Settings → Updates**.
 
 ## Why does Windows SmartScreen or my Linux desktop warn about the download?
 
@@ -30,6 +32,11 @@ Download the latest installer or AppImage from
 [Releases](https://github.com/viethungchu/SnapShelf/releases/latest) and install
 it over the old version (Linux `.deb`: `sudo apt install ./SnapShelf-<version>-amd64.deb`).
 Your library and settings in `Pictures/SnapShelf` and `state.json` are kept.
+
+SnapShelf checks GitHub Releases at startup by default and shows an update
+banner in the window when a newer version exists. You can also open
+**Settings → Updates → Check for updates**. Turn off **Check for updates
+automatically** for fully offline use.
 
 ## Which image formats are supported?
 

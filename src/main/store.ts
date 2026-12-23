@@ -12,6 +12,7 @@ export function defaultSettings(libraryDir: string): Settings {
     openEditorAfterCapture: true,
     closeToTray: true,
     launchAtStartup: false,
+    checkForUpdates: true,
     delayedSeconds: 3,
     libraryDir,
     shortcuts: { ...DEFAULT_SHORTCUTS },
@@ -46,6 +47,7 @@ function sanitizeSettings(raw: Partial<Settings> | undefined, fallback: Settings
   merged.openEditorAfterCapture = Boolean(merged.openEditorAfterCapture);
   merged.closeToTray = Boolean(merged.closeToTray);
   merged.launchAtStartup = Boolean(merged.launchAtStartup);
+  merged.checkForUpdates = merged.checkForUpdates !== false;
   if (!merged.libraryDir) merged.libraryDir = fallback.libraryDir;
   return merged;
 }

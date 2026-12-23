@@ -44,6 +44,7 @@ import type {
   ShortcutErrors,
   ShortcutUpdateResult,
   ToastMessage,
+  UpdateStatus,
 } from '../shared/types';
 import {
   applyAutoStart as applyAutoStartSetting,
@@ -52,6 +53,11 @@ import {
 } from './autoStart';
 import { cropImage, stitchVertical } from './imageUtils';
 import { registerShortcuts, type ShortcutHandlers } from './shortcuts';
+import {
+  fetchUpdateStatus,
+  isAllowedReleaseUrl,
+  updateFailureStatus,
+} from './updateCheck';
 import { DEFAULT_SHORTCUTS, Store, type LastRegion } from './store';
 
 const APP_NAME = 'SnapShelf';
@@ -1642,6 +1648,7 @@ function sanitizeIncomingSettings(next: Settings, current: Settings): Settings {
     openEditorAfterCapture: Boolean(next.openEditorAfterCapture),
     closeToTray: Boolean(next.closeToTray),
     launchAtStartup: Boolean(next.launchAtStartup),
+    checkForUpdates: next.checkForUpdates !== false,
     delayedSeconds: Math.min(20, Math.max(1, Math.round(Number(next.delayedSeconds) || 3))),
     libraryDir: current.libraryDir,
     shortcuts,
@@ -1859,6 +1866,31 @@ ipcMain.handle('app:bootstrap', (): Bootstrap => {
 
 ipcMain.handle('app:openLibraryFolder', async () => {
   await shell.openPath(store.settings.libraryDir);
+});
+
+const UPDATE_CACHE_MS = 10 * 60 * 1000;
+let cachedUpdate: { fetchedAt: number; status: UpdateStatus } | null = null;
+
+ipcMain.handle('updates:check', async (_event, force = false): Promise<UpdateStatus> => {
+  const currentVersion = app.getVersion();
+  if (process.env.SNAPSHELF_DISABLE_UPDATE_CHECK === '1') {
+    return updateFailureStatus(currentVersion, 'Update checks are disabled.');
+  }
+  if (!force && cachedUpdate && Date.now() - cachedUpdate.fetchedAt < UPDATE_CACHE_MS) {
+    return cachedUpdate.status;
+  }
+  const status = await fetchUpdateStatus(currentVersion, {
+    url: process.env.SNAPSHELF_UPDATE_FEED_URL || undefined,
+  });
+  if (!status.error) cachedUpdate = { fetchedAt: Date.now(), status };
+  return status;
+});
+
+ipcMain.handle('updates:openRelease', async (_event, url: unknown) => {
+  if (!isAllowedReleaseUrl(url)) {
+    throw new Error('Blocked a link that is not a SnapShelf release page.');
+  }
+  await shell.openExternal(url);
 });
 
 ipcMain.handle('app:copyText', async (_event, text: string) => {
