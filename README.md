@@ -239,8 +239,9 @@ npm run dist:win          # NSIS installer + portable exe into release/
 - The `dist*` scripts pass `--publish never` to electron-builder, so local builds
   and CI build jobs never try to publish themselves; the workflow's `publish`
   job creates the GitHub Release instead.
-- Icons in `build/` and `dist-electron/assets/` are generated with
-  `npm run icons`.
+- App and tray icons in `build/` are generated with `npm run icons` and
+  committed; `scripts/build-electron.mjs` copies the tray and 256 px icons into
+  `dist-electron/assets/` on every build (and fails if they are missing).
 
 ---
 
@@ -295,7 +296,7 @@ release already exists; delete the draft/release or publish a new tag.
 
 ```bash
 npm run test:unit   # 16 unit tests for scrolling stitcher + auto-start helpers
-npm run test:e2e    # builds, then runs the full Electron E2E suite (38 checks)
+npm run test:e2e    # builds, then runs the full Electron E2E suite (39 checks)
 npm test            # same as test:e2e
 ```
 
@@ -329,7 +330,7 @@ Drives the real Electron app via Playwright:
    (real mouse-wheel scrolling down to the shortcut editor, JPEG quality, 5 s
    delay, clipboard, auto-start file create/remove, shortcut conflict + reset,
    library folder migration, editor-off + JPEG capture), and tray
-   close-to-tray / second-instance restore.
+   close-to-tray / second-instance restore, and the bundled tray icon assets.
 5. Saves numbered screenshots to `test-results/e2e/` and fails on any uncaught
    page error or console error.
 
@@ -347,7 +348,7 @@ display is 1440×900 (the capture-size assertions assume that resolution).
 ### What was verified during development
 
 - `npm run typecheck` and `npm run build` pass.
-- `npm run test:e2e` passes: **38 checks**, no page or console errors.
+- `npm run test:e2e` passes: **39 checks**, no page or console errors.
 - Linux packages: `dpkg -i` installs cleanly; both the installed
   `/opt/SnapShelf/snapshelf` and the AppImage were launched from the packaged asar
   with Playwright (`isPackaged: true`) and completed a full-screen capture.
@@ -380,7 +381,7 @@ src/
                      (Manrope UI + Fraunces headings, bundled via Fontsource)
 dist-electron/       esbuild CJS bundles for main + preload
 dist/                Vite production renderer
-build/               Packaging icons (ico + png set)
+build/               Packaging icons (ico + png set + tray icons)
 scripts/             dev, build-electron, generate-icons
 tests/               unit.mjs, e2e.mjs, fixtures/demo-bg.cjs + demo.html
 ```

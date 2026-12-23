@@ -1815,10 +1815,21 @@ function refreshTrayMenu() {
   tray.setContextMenu(menu);
 }
 
+function loadTrayIcon(): NativeImage {
+  const icon = nativeImage.createFromPath(assetPath('tray.png'));
+  if (!icon.isEmpty()) return icon;
+  // Fall back to the full app icon if the dedicated tray image is missing so
+  // the tray still gets a visible icon; if that fails too, createTray() treats
+  // the tray as unavailable instead of showing an invisible placeholder.
+  const fallback = nativeImage.createFromPath(assetPath('icon-256.png'));
+  if (!fallback.isEmpty()) return fallback.resize({ width: 32, height: 32 });
+  throw new Error('Tray icon asset is missing or unreadable.');
+}
+
 function createTray() {
   if (DISABLE_TRAY) return;
   try {
-    const icon = nativeImage.createFromPath(assetPath('tray.png'));
+    const icon = loadTrayIcon();
     tray = new Tray(icon);
     tray.setToolTip(`${APP_NAME} — capture, polish, share`);
     refreshTrayMenu();

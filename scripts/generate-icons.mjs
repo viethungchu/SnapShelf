@@ -25,10 +25,8 @@ for (const size of [16, 24, 32, 48, 64, 128, 256]) {
 const ico = await pngToIco(icoBuffers);
 fs.writeFileSync(path.join(buildDir, 'icon.ico'), ico);
 
-// Tray icons are bundled into dist-electron/assets.
-const trayDir = path.join(root, 'dist-electron', 'assets');
-fs.mkdirSync(trayDir, { recursive: true });
-await sharp(svg, { density: 192 }).resize(32, 32).png().toFile(path.join(trayDir, 'tray.png'));
-await sharp(svg, { density: 192 }).resize(64, 64).png().toFile(path.join(trayDir, 'tray@2x.png'));
-await sharp(svg, { density: 192 }).resize(256, 256).png().toFile(path.join(trayDir, 'icon-256.png'));
-console.log('Icons generated in build/ and dist-electron/assets/');
+// Tray icons live in build/ (tracked in git) and are copied into
+// dist-electron/assets by scripts/build-electron.mjs on every build.
+await sharp(svg, { density: 192 }).resize(32, 32).png().toFile(path.join(buildDir, 'tray.png'));
+await sharp(svg, { density: 192 }).resize(64, 64).png().toFile(path.join(buildDir, 'tray@2x.png'));
+console.log('Icons generated in build/');

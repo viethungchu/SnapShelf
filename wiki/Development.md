@@ -24,7 +24,7 @@ src/
     styles/          Ink sidebar, cream canvas, coral accent theme
 dist-electron/       Bundled main + preload (esbuild, CJS)
 dist/                Production renderer (Vite)
-build/               App icons for packaging
+build/               App + tray icons for packaging
 scripts/             dev, build-electron, generate-icons, release helpers
 tests/               unit.mjs, e2e.mjs, fixtures/demo-bg + demo.html
 wiki/                Source pages for this GitHub wiki
@@ -66,7 +66,7 @@ npm start                 # build + launch Electron
 
 ```bash
 npm run test:unit   # 16 unit tests for the scrolling stitcher + auto-start helpers
-npm run test:e2e    # builds, then runs the full Electron E2E suite (38 checks)
+npm run test:e2e    # builds, then runs the full Electron E2E suite (39 checks)
 npm test            # same as test:e2e
 ```
 

@@ -31,7 +31,17 @@ await build({
 
 const assets = path.join(outdir, 'assets');
 fs.mkdirSync(assets, { recursive: true });
-for (const file of ['tray.png', 'tray@2x.png', 'icon-256.png']) {
-  const src = path.join(root, 'build', file === 'icon-256.png' ? 'icons/256x256.png' : file);
-  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(assets, file));
+const bundledAssets = [
+  ['tray.png', path.join('build', 'tray.png')],
+  ['tray@2x.png', path.join('build', 'tray@2x.png')],
+  ['icon-256.png', path.join('build', 'icons', '256x256.png')],
+];
+for (const [file, relativeSource] of bundledAssets) {
+  const src = path.join(root, relativeSource);
+  if (!fs.existsSync(src)) {
+    throw new Error(
+      `Missing required app asset ${relativeSource}. Run "npm run icons" and make sure the generated build assets are committed.`,
+    );
+  }
+  fs.copyFileSync(src, path.join(assets, file));
 }

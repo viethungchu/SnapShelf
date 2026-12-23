@@ -189,6 +189,23 @@ async function run() {
   const unitResults = await runUnitTests();
   pass(`${unitResults.length} unit tests (scrolling stitch + auto-start)`);
 
+  // Regression guard: clean builds used to omit tray.png because it was only
+  // generated into the ignored dist-electron directory, leaving a blank tray.
+  const trayAsset = path.join(root, 'dist-electron', 'assets', 'tray.png');
+  const trayAsset2x = path.join(root, 'dist-electron', 'assets', 'tray@2x.png');
+  assert.ok(fs.existsSync(trayAsset), 'dist-electron/assets/tray.png must be bundled');
+  assert.ok(fs.existsSync(trayAsset2x), 'dist-electron/assets/tray@2x.png must be bundled');
+  const trayMeta = await sharp(trayAsset).metadata();
+  const trayStats = await sharp(trayAsset).stats();
+  assert.equal(trayMeta.width, 32);
+  assert.equal(trayMeta.height, 32);
+  assert.equal(trayMeta.channels, 4);
+  assert.ok(trayStats.channels[3].max > 200, 'tray icon must have opaque pixels');
+  const tray2xMeta = await sharp(trayAsset2x).metadata();
+  assert.equal(tray2xMeta.width, 64);
+  assert.equal(tray2xMeta.height, 64);
+  pass('Bundled tray icon assets are present and non-empty');
+
   setupDisplay();
   try {
     execFileSync('which', ['xdotool'], { stdio: 'ignore' });
@@ -896,6 +913,13 @@ async function run() {
     const trayPage = track(await trayApp.firstWindow(), 'tray');
     await trayPage.waitForSelector('[data-testid="capture-region"]', { timeout: 20000 });
     await trayPage.waitForTimeout(800);
+    const loadedTrayIcon = await trayApp.evaluate(({ nativeImage }, iconPath) => {
+      const image = nativeImage.createFromPath(iconPath);
+      return { empty: image.isEmpty(), size: image.getSize() };
+    }, trayAsset);
+    assert.equal(loadedTrayIcon.empty, false, 'Electron must load the tray icon image');
+    assert.deepEqual(loadedTrayIcon.size, { width: 32, height: 32 });
+    await shot(trayPage, 'tray');
     await trayApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
     await sleep(1200);
     let hidden = false;
