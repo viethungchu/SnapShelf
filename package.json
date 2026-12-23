@@ -1,7 +1,7 @@
 {
   "name": "snapshelf",
   "productName": "SnapShelf",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "SnapShelf — a fast, friendly screenshot workspace and annotation studio for Windows and Linux.",
   "homepage": "https://snapshelf.app",
   "desktopName": "snapshelf.desktop",
