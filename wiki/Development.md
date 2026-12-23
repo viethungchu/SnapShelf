@@ -65,8 +65,8 @@ npm start                 # build + launch Electron
 ## Tests
 
 ```bash
-npm run test:unit   # 7 unit tests for the scrolling stitcher
-npm run test:e2e    # builds, then runs the full Electron E2E suite (37 checks)
+npm run test:unit   # 16 unit tests for the scrolling stitcher + auto-start helpers
+npm run test:e2e    # builds, then runs the full Electron E2E suite (38 checks)
 npm test            # same as test:e2e
 ```
 

@@ -65,7 +65,8 @@ SnapShelf's editor works on non-destructive layers over the original image:
 - **Tray icon** with quick capture actions, **Open SnapShelf** and **Quit**.
 - **Close to tray** keeps SnapShelf running in the background; launching it
   again restores the hidden window.
-- **Launch at sign-in** on Linux (XDG autostart) and Windows.
+- **Start SnapShelf automatically** at login on Linux (XDG autostart) and
+  Windows (Startup Apps), including installed, AppImage and portable builds.
 - **Settings** for PNG/JPEG output, JPEG quality, clipboard copy, editor
   behaviour, delayed timer, library folder and global shortcuts.
 - **Recordable global shortcuts** with conflict detection and reset to defaults.

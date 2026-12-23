@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Unit tests for the pure bitmap helpers used by scrolling capture.
+// Unit tests for the pure bitmap helpers used by scrolling capture and the
+// auto-start builders used on Linux and Windows.
 // Run directly (node tests/unit.mjs) or via `npm run test:unit`.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,32 +45,38 @@ function rowEquals(bitmap, width, rowIndex, expectedRow, pageWidth) {
 
 export async function runUnitTests() {
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshelf-unit-'));
-  const bundle = path.join(workDir, 'imageUtils.cjs');
-  await build({
-    entryPoints: [path.join(root, 'src/main/imageUtils.ts')],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile: bundle,
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'stub-electron',
-        setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /^electron$/ }, () => ({
-            path: 'electron',
-            namespace: 'electron-stub',
-          }));
-          pluginBuild.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
-            contents: 'export const nativeImage = undefined; export default {};',
-            loader: 'js',
-          }));
-        },
-      },
-    ],
-  });
   const require = createRequire(import.meta.url);
-  const { findVerticalOverlap, stitchVertical } = require(bundle);
+  const electronStub = {
+    name: 'stub-electron',
+    setup(pluginBuild) {
+      pluginBuild.onResolve({ filter: /^electron$/ }, () => ({
+        path: 'electron',
+        namespace: 'electron-stub',
+      }));
+      pluginBuild.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
+        contents: 'export const nativeImage = undefined; export default {};',
+        loader: 'js',
+      }));
+    },
+  };
+  async function bundleModule(entry, outfile) {
+    const target = path.join(workDir, outfile);
+    await build({
+      entryPoints: [path.join(root, entry)],
+      bundle: true,
+      platform: 'node',
+      format: 'cjs',
+      outfile: target,
+      logLevel: 'silent',
+      plugins: [electronStub],
+    });
+    return require(target);
+  }
+  const { findVerticalOverlap, stitchVertical } = await bundleModule(
+    'src/main/imageUtils.ts',
+    'imageUtils.cjs',
+  );
+  const autoStart = await bundleModule('src/main/autoStart.ts', 'autoStart.cjs');
   const results = [];
   const test = (name, fn) => {
     fn();
@@ -160,6 +167,131 @@ export async function runUnitTests() {
     for (let y = 0; y < 140; y++) {
       assert.ok(rowEquals(out.bitmap, W, y, y, W), `row ${y} should match page row ${y}`);
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // Auto-start (Linux XDG desktop entry + Windows login item)
+  // -------------------------------------------------------------------------
+  const linuxEnv = {
+    platform: 'linux',
+    homeDir: path.join(workDir, 'home-ada'),
+    isPackaged: true,
+    execPath: '/opt/SnapShelf/snapshelf',
+    appPath: '/opt/SnapShelf/resources/app.asar',
+    appName: 'SnapShelf',
+    iconPath: '/opt/SnapShelf/resources/app.asar/dist-electron/assets/icon-256.png',
+  };
+  const windowsEnv = {
+    platform: 'win32',
+    homeDir: 'C:\\Users\\Ada',
+    isPackaged: true,
+    execPath: 'C:\\Users\\Ada\\AppData\\Local\\Programs\\SnapShelf\\SnapShelf.exe',
+    appPath: 'C:\\Users\\Ada\\AppData\\Local\\Programs\\SnapShelf\\resources\\app.asar',
+    appName: 'SnapShelf',
+    iconPath: 'C:\\Users\\Ada\\AppData\\Local\\Programs\\SnapShelf\\resources\\app.asar\\dist-electron\\assets\\icon-256.png',
+  };
+
+  test('Linux desktop entry launches the installed executable hidden', () => {
+    const entry = autoStart.buildLinuxDesktopEntry(linuxEnv);
+    assert.match(entry, /^\[Desktop Entry\]/);
+    assert.ok(entry.includes('Type=Application'));
+    assert.ok(entry.includes('Name=SnapShelf'));
+    assert.ok(entry.includes('Exec="/opt/SnapShelf/snapshelf" "--hidden"'));
+    assert.ok(entry.includes(`Icon=${linuxEnv.iconPath}`));
+    assert.ok(entry.includes('X-GNOME-Autostart-enabled=true'));
+  });
+
+  test('Linux desktop entry launches the AppImage path, quoting spaces', () => {
+    const entry = autoStart.buildLinuxDesktopEntry({
+      ...linuxEnv,
+      appImagePath: '/home/ada/Apps/SnapShelf 1.0.1.AppImage',
+    });
+    assert.ok(entry.includes('Exec="/home/ada/Apps/SnapShelf 1.0.1.AppImage" "--hidden"'));
+    assert.ok(!entry.includes('/opt/SnapShelf/snapshelf'));
+  });
+
+  test('Linux desktop entry launches Electron plus app path in development', () => {
+    const entry = autoStart.buildLinuxDesktopEntry({
+      ...linuxEnv,
+      isPackaged: false,
+      execPath: '/usr/lib/electron/electron',
+      appPath: '/home/ada/SnapShelf',
+    });
+    assert.ok(entry.includes('Exec="/usr/lib/electron/electron" "/home/ada/SnapShelf" "--hidden"'));
+  });
+
+  test('Windows login item uses the installed exe with --hidden', () => {
+    const item = autoStart.buildWindowsLoginItem(windowsEnv);
+    assert.equal(item.path, windowsEnv.execPath);
+    assert.deepEqual(item.args, ['--hidden']);
+  });
+
+  test('Windows portable login item uses PORTABLE_EXECUTABLE_FILE', () => {
+    const portablePath = 'D:\\Apps\\SnapShelf-1.0.1-portable.exe';
+    const item = autoStart.buildWindowsLoginItem({
+      ...windowsEnv,
+      execPath: 'C:\\Users\\Ada\\AppData\\Local\\Temp\\snapshelf\\SnapShelf.exe',
+      portableExecutableFile: portablePath,
+    });
+    assert.equal(item.path, portablePath);
+    assert.deepEqual(item.args, ['--hidden']);
+  });
+
+  test('Windows login item passes the app path in development', () => {
+    const item = autoStart.buildWindowsLoginItem({
+      ...windowsEnv,
+      isPackaged: false,
+      execPath: 'C:\\dev\\SnapShelf\\node_modules\\electron\\dist\\electron.exe',
+      appPath: 'C:\\dev\\SnapShelf',
+    });
+    assert.equal(item.path, 'C:\\dev\\SnapShelf\\node_modules\\electron\\dist\\electron.exe');
+    assert.deepEqual(item.args, ['C:\\dev\\SnapShelf', '--hidden']);
+  });
+
+  test('applying Linux auto-start writes the desktop file and disabling removes it', () => {
+    const home = fs.mkdtempSync(path.join(workDir, 'autostart-home-'));
+    const env = { ...linuxEnv, homeDir: home };
+    const calls = [];
+    const enable = autoStart.applyAutoStart(true, env, (settings) => calls.push(settings));
+    assert.equal(enable.ok, true);
+    const file = autoStart.linuxAutostartFile(home);
+    assert.equal(file, path.join(home, '.config', 'autostart', 'snapshelf.desktop'));
+    assert.ok(fs.existsSync(file));
+    assert.ok(fs.readFileSync(file, 'utf8').includes('Exec="/opt/SnapShelf/snapshelf" "--hidden"'));
+    assert.equal(calls.length, 0, 'Linux must not call the login item API');
+
+    const disable = autoStart.applyAutoStart(false, env, (settings) => calls.push(settings));
+    assert.equal(disable.ok, true);
+    assert.equal(fs.existsSync(file), false);
+  });
+
+  test('applying Windows auto-start registers and removes the login item', () => {
+    const calls = [];
+    const enable = autoStart.applyAutoStart(true, windowsEnv, (settings) => calls.push(settings));
+    assert.equal(enable.ok, true);
+    assert.deepEqual(calls[0], {
+      openAtLogin: true,
+      path: windowsEnv.execPath,
+      args: ['--hidden'],
+    });
+    autoStart.applyAutoStart(false, windowsEnv, (settings) => calls.push(settings));
+    assert.deepEqual(calls[1], {
+      openAtLogin: false,
+      path: windowsEnv.execPath,
+      args: ['--hidden'],
+    });
+  });
+
+  test('auto-start failures are returned instead of thrown', () => {
+    const blocker = path.join(workDir, 'not-a-directory');
+    fs.writeFileSync(blocker, 'x');
+    const result = autoStart.applyAutoStart(
+      true,
+      { ...linuxEnv, homeDir: blocker },
+      () => {},
+    );
+    assert.equal(result.ok, false);
+    assert.match(result.error, /ENOTDIR|not a directory/i);
   });
 
   fs.rmSync(workDir, { recursive: true, force: true });

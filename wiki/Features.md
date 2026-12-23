@@ -104,8 +104,10 @@ Every setting saves automatically:
 - **Open the editor after capturing:** turn off to go straight to the workspace.
 - **Delayed capture countdown:** 3 s, 5 s or 10 s.
 - **Close to tray:** closing the window keeps SnapShelf running.
-- **Launch at sign-in:** creates an XDG autostart entry on Linux or a login item
-  on Windows.
+- **Start SnapShelf automatically:** creates an XDG autostart entry on Linux
+  (installed, AppImage or development builds) or a Windows Startup Apps login
+  item for installed, portable and development builds. The app starts quietly in
+  the tray; if no tray is available it opens its window instead.
 - **Captures folder:** change the library location and migrate existing files.
 - **Global shortcuts:** click a shortcut field, press a combination, and save.
   Conflicts and unavailable shortcuts are flagged; **Reset to defaults** restores
@@ -116,7 +118,8 @@ Every setting saves automatically:
 - **Tray icon:** quick capture actions, **Open SnapShelf**, **Quit**.
 - **Single instance:** launching SnapShelf again surfaces the hidden window.
 - **Global shortcuts:** capture or open the workspace from any application.
-- **Autostart:** optional launch at sign-in.
+- **Autostart:** optional launch at login on Linux and Windows, using the
+  platform's native mechanism (XDG autostart / Windows login item).
 - **Local-only:** captures never leave your machine; the app makes no network
   requests.
 

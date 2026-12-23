@@ -187,7 +187,7 @@ async function run() {
 
   section('Unit tests: scrolling stitcher');
   const unitResults = await runUnitTests();
-  pass(`${unitResults.length} bitmap stitching unit tests`);
+  pass(`${unitResults.length} unit tests (scrolling stitch + auto-start)`);
 
   setupDisplay();
   try {
@@ -733,6 +733,38 @@ async function run() {
     await mainPage.waitForSelector('[data-testid="save-state"]');
     await mainPage.waitForTimeout(500);
     await shot(mainPage, 'settings');
+    if (hasXdotool) {
+      // A real wheel scroll (not scrollIntoView) catches drag regions swallowing
+      // wheel input — the bug that hid the shortcuts and auto-start settings.
+      const scrollBefore = await mainPage.evaluate(() => document.querySelector('.page-scroll')?.scrollTop ?? 0);
+      xdo(['mousemove', '800', '500']);
+      await mainPage.waitForTimeout(150);
+      xdo(['click', '--repeat', '9', '--delay', '40', '5']);
+      await mainPage.waitForTimeout(600);
+      const scrolled = await mainPage.evaluate(() => {
+        const ps = document.querySelector('.page-scroll');
+        const heading = document.querySelector('#settings-shortcuts')?.closest('.settings-card')?.getBoundingClientRect();
+        return {
+          scrollTop: ps?.scrollTop ?? 0,
+          viewport: window.innerHeight,
+          headingTop: heading?.top ?? Number.POSITIVE_INFINITY,
+          headingBottom: heading?.bottom ?? Number.POSITIVE_INFINITY,
+        };
+      });
+      assert.ok(
+        scrolled.scrollTop > scrollBefore + 200,
+        `mouse wheel should scroll Settings (scrollTop was ${scrolled.scrollTop})`,
+      );
+      assert.ok(
+        scrolled.headingTop < scrolled.viewport && scrolled.headingBottom > 0,
+        `Global shortcuts card should be visible after wheel scrolling (top=${scrolled.headingTop})`,
+      );
+      pass('Mouse wheel scrolls Settings down to the shortcut editor and auto-start setting');
+      await mainPage.locator('.page-scroll').evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await mainPage.waitForTimeout(250);
+    }
     const row = (text) => mainPage.locator('.setting-row').filter({ hasText: text });
     const saveLabel = () => mainPage.locator('[data-testid="save-state"]').innerText();
     const waitSaved = async () => {
@@ -765,15 +797,21 @@ async function run() {
 
     const autostartFile = path.join(tempHome, '.config', 'autostart', 'snapshelf.desktop');
     fs.rmSync(autostartFile, { force: true });
-    await row('Launch at sign-in').scrollIntoViewIfNeeded();
-    await row('Launch at sign-in').locator('.toggle').click();
+    const autostartRow = mainPage.locator('[data-testid="autostart-row"]');
+    await autostartRow.scrollIntoViewIfNeeded();
+    assert.match(await autostartRow.innerText(), /Start SnapShelf automatically/);
+    await autostartRow.locator('.toggle').click();
     await waitForFile(autostartFile, 6000, 'autostart desktop file');
-    assert.match(fs.readFileSync(autostartFile, 'utf8'), /--hidden/);
+    const desktopEntry = fs.readFileSync(autostartFile, 'utf8');
+    assert.match(desktopEntry, /\[Desktop Entry\]/);
+    assert.match(desktopEntry, /Type=Application/);
+    assert.match(desktopEntry, /Exec=.*--hidden/);
+    assert.match(desktopEntry, /X-GNOME-Autostart-enabled=true/);
     assert.equal(settings().launchAtStartup, true);
-    await row('Launch at sign-in').locator('.toggle').click();
+    await autostartRow.locator('.toggle').click();
     await waitUntil(() => !fs.existsSync(autostartFile), 6000, 'autostart desktop file removed');
     assert.equal(settings().launchAtStartup, false);
-    pass('Launch at sign-in creates and removes the XDG autostart entry');
+    pass('Start SnapShelf automatically creates and removes the XDG autostart entry');
 
     await mainPage.locator('#settings-shortcuts').scrollIntoViewIfNeeded();
     await mainPage.waitForTimeout(300);

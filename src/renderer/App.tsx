@@ -45,7 +45,10 @@ function ToastHost({ toasts, dismiss }: { toasts: ToastEntry[]; dismiss: (id: nu
 }
 
 function MainShell({ children }: { children: React.ReactNode }) {
-  return <div className="main-window drag-window">{children}</div>;
+  // Only the topbar and the sidebar's drag strip are window drag regions. Marking
+  // the whole shell as draggable makes Chromium swallow mouse-wheel events over
+  // the content, which prevented scrolling long pages such as Settings.
+  return <div className="main-window">{children}</div>;
 }
 
 export function MainApp() {

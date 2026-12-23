@@ -112,8 +112,9 @@ Non-destructive layers over the original image:
 - Output format PNG or JPEG (with 1–100 quality slider).
 - Copy captures to clipboard automatically.
 - Open the editor after capturing (on/off).
-- Close to tray (on/off) and launch at sign-in (XDG autostart on Linux,
-  login-item on Windows).
+- Close to tray (on/off) and **Start SnapShelf automatically** at login: XDG
+  autostart on Linux (deb and AppImage) and a login item / Windows Startup Apps
+  entry on Windows (installed and portable builds).
 - Delayed capture timer.
 - Library folder picker — existing captures and thumbnails are migrated to the
   new folder automatically.
@@ -293,17 +294,23 @@ release already exists; delete the draft/release or publish a new tag.
 ## Tests
 
 ```bash
-npm run test:unit   # 7 unit tests for the scrolling-capture stitcher
-npm run test:e2e    # builds, then runs the full Electron E2E suite (37 checks)
+npm run test:unit   # 16 unit tests for scrolling stitcher + auto-start helpers
+npm run test:e2e    # builds, then runs the full Electron E2E suite (38 checks)
 npm test            # same as test:e2e
 ```
 
 ### Unit tests (`tests/unit.mjs`)
 
-Bundles `src/main/imageUtils.ts` with esbuild and checks overlap detection and
-vertical stitching: 60 px overlap, 30 px (minimum) overlap, identical frames,
-fewer than 10 new rows, unrelated frames appended with no overlap, maximum
-height limit, and mixed frame heights.
+Bundles `src/main/imageUtils.ts` and `src/main/autoStart.ts` with esbuild.
+
+- **Scrolling stitcher (7):** 60 px overlap, 30 px (minimum) overlap, identical
+  frames, fewer than 10 new rows, unrelated frames appended with no overlap,
+  maximum height limit, and mixed frame heights.
+- **Auto-start (9):** Linux XDG desktop entries for installed, AppImage and
+  development builds (including paths with spaces), Windows login items for
+  installed, portable (`PORTABLE_EXECUTABLE_FILE`) and development builds,
+  writing/removing the desktop file, calling the Windows login-item API, and
+  returning errors instead of throwing.
 
 ### End-to-end tests (`tests/e2e.mjs`)
 
@@ -319,9 +326,10 @@ Drives the real Electron app via Playwright:
    clipboard image), workspace import/paste/search/sort/favorite/rename/save
    copy/copy/delete, global shortcuts (`xdotool`), scrolling capture with real
    wheel scrolling and overlap stitching, duplicate detection, settings
-   (JPEG quality, 5 s delay, clipboard, auto-start file create/remove, shortcut
-   conflict + reset, library folder migration, editor-off + JPEG capture),
-   and tray close-to-tray / second-instance restore.
+   (real mouse-wheel scrolling down to the shortcut editor, JPEG quality, 5 s
+   delay, clipboard, auto-start file create/remove, shortcut conflict + reset,
+   library folder migration, editor-off + JPEG capture), and tray
+   close-to-tray / second-instance restore.
 5. Saves numbered screenshots to `test-results/e2e/` and fails on any uncaught
    page error or console error.
 
@@ -339,7 +347,7 @@ display is 1440×900 (the capture-size assertions assume that resolution).
 ### What was verified during development
 
 - `npm run typecheck` and `npm run build` pass.
-- `npm run test:e2e` passes: **37 checks**, no page or console errors.
+- `npm run test:e2e` passes: **38 checks**, no page or console errors.
 - Linux packages: `dpkg -i` installs cleanly; both the installed
   `/opt/SnapShelf/snapshelf` and the AppImage were launched from the packaged asar
   with Playwright (`isPackaged: true`) and completed a full-screen capture.

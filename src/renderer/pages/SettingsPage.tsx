@@ -260,6 +260,11 @@ export function SettingsPage() {
 
   const totalBytes = useMemo(() => items.reduce((sum, item) => sum + item.sizeBytes, 0), [items]);
   const hasShortcutErrors = SHORTCUT_ACTION_ORDER.some((action) => Boolean(shortcutErrors[action]));
+  const startupTitle = 'Start SnapShelf automatically';
+  const startupDescription =
+    bootstrap.platform === 'win32'
+      ? 'Add SnapShelf to your Windows startup apps so it launches quietly in the tray when you sign in.'
+      : 'Create a desktop autostart entry so SnapShelf launches quietly in the tray when you log in.';
   const stateLabel = saveError
     ? 'Could not save settings'
     : saving || dirty
@@ -579,17 +584,15 @@ export function SettingsPage() {
                       label="Keep running in the tray"
                     />
                   </div>
-                  <div className="setting-row">
+                  <div className="setting-row" data-testid="autostart-row">
                     <div className="setting-copy">
-                      <span className="setting-title">Launch at sign-in</span>
-                      <span className="setting-desc">
-                        Start quietly in the tray when you log in, ready for the next screenshot.
-                      </span>
+                      <span className="setting-title">{startupTitle}</span>
+                      <span className="setting-desc">{startupDescription}</span>
                     </div>
                     <Toggle
                       checked={draft.launchAtStartup}
                       onChange={(next) => update({ launchAtStartup: next })}
-                      label="Launch at sign-in"
+                      label={startupTitle}
                     />
                   </div>
                 </div>

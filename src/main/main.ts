@@ -45,6 +45,11 @@ import type {
   ShortcutUpdateResult,
   ToastMessage,
 } from '../shared/types';
+import {
+  applyAutoStart as applyAutoStartSetting,
+  type AutoStartEnvironment,
+  type AutoStartResult,
+} from './autoStart';
 import { cropImage, stitchVertical } from './imageUtils';
 import { registerShortcuts, type ShortcutHandlers } from './shortcuts';
 import { DEFAULT_SHORTCUTS, Store, type LastRegion } from './store';
@@ -1643,41 +1648,28 @@ function sanitizeIncomingSettings(next: Settings, current: Settings): Settings {
   };
 }
 
-function linuxAutostartFile(): string {
-  return path.join(os.homedir(), '.config', 'autostart', 'snapshelf.desktop');
+function autoStartEnvironment(): AutoStartEnvironment {
+  return {
+    platform: process.platform,
+    homeDir: os.homedir(),
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    appImagePath: process.env.APPIMAGE || undefined,
+    portableExecutableFile: process.env.PORTABLE_EXECUTABLE_FILE || undefined,
+    appName: APP_NAME,
+    iconPath: assetPath('icon-256.png'),
+  };
 }
 
-function applyAutoStart(enabled: boolean) {
-  try {
-    if (process.platform === 'linux') {
-      const file = linuxAutostartFile();
-      if (!enabled) {
-        fs.rmSync(file, { force: true });
-        return;
-      }
-      const icon = assetPath('icon-256.png').replace(/"/g, '\\"');
-      let execLine: string;
-      if (app.isPackaged) {
-        const executable = process.env.APPIMAGE || process.execPath;
-        execLine = `"${executable.replace(/"/g, '\\"')}" --hidden`;
-      } else {
-        const electron = process.execPath.replace(/"/g, '\\"');
-        const appPath = app.getAppPath().replace(/"/g, '\\"');
-        execLine = `"${electron}" "${appPath}" --hidden`;
-      }
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(
-        file,
-        `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nComment=Capture, polish and share screenshots\nExec=${execLine}\nIcon=${icon}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`,
-        'utf8',
-      );
-      return;
-    }
-    const args = app.isPackaged ? ['--hidden'] : [app.getAppPath(), '--hidden'];
-    app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath, args });
-  } catch (error) {
-    console.error('[autostart] Could not update startup setting:', error);
+function applyAutoStart(enabled: boolean): AutoStartResult {
+  const result = applyAutoStartSetting(enabled, autoStartEnvironment(), (settings) =>
+    app.setLoginItemSettings(settings),
+  );
+  if (!result.ok) {
+    console.error('[autostart] Could not update startup setting:', result.error);
   }
+  return result;
 }
 
 ipcMain.handle('settings:update', (_event, incoming: Settings): ShortcutUpdateResult => {
@@ -1686,12 +1678,25 @@ ipcMain.handle('settings:update', (_event, incoming: Settings): ShortcutUpdateRe
   }
   const current = store.settings;
   const next = sanitizeIncomingSettings(incoming, current);
+  let startupError: string | undefined;
+  if (next.launchAtStartup !== current.launchAtStartup) {
+    const result = applyAutoStart(next.launchAtStartup);
+    if (!result.ok) {
+      // Keep the previous state so the toggle reflects reality, and surface the
+      // reason through the Settings page instead of failing silently.
+      next.launchAtStartup = current.launchAtStartup;
+      startupError = `Could not update auto-start: ${result.error ?? 'unknown error'}`;
+    }
+  }
   store.setSettings(next);
   shortcutErrors = registerShortcuts(next, shortcutHandlers);
-  if (next.launchAtStartup !== current.launchAtStartup) applyAutoStart(next.launchAtStartup);
   refreshTrayMenu();
   broadcastSettings();
-  return { settings: store.settings, shortcutErrors };
+  return {
+    settings: store.settings,
+    shortcutErrors,
+    ...(startupError ? { error: startupError } : {}),
+  };
 });
 
 async function chooseLibraryFolder(): Promise<FolderResult | null> {
@@ -1909,7 +1914,9 @@ if (!gotLock) {
     if (store.settings.launchAtStartup) applyAutoStart(true);
     createTray();
 
-    const startHidden = process.argv.includes('--hidden') && !DISABLE_TRAY;
+    // A login-launched instance stays out of the way only when a tray icon is
+    // actually available to bring it back; otherwise show the window.
+    const startHidden = process.argv.includes('--hidden') && !DISABLE_TRAY && tray !== null;
     createMainWindow(!startHidden, '/');
   });
 
