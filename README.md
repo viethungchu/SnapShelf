@@ -17,11 +17,13 @@ Built with Electron 45, React 19, TypeScript and Vite.
 
 ## Install
 
-Pre-built artifacts for version **1.0.0** are in [`release/`](release) (the
-commands below use `<version>` for the current release version). None of the builds are code-signed,
-so Windows SmartScreen may show a "Windows protected your PC" prompt
-(**More info → Run anyway**), and some Linux launchers may ask you to trust the
-AppImage.
+Pre-built artifacts for the latest release are on
+[GitHub Releases](https://github.com/viethungchu/SnapShelf/releases/latest) (the
+commands below use `<version>` for the release version). Until Windows code
+signing is configured (see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md)),
+SmartScreen may show a "Windows protected your PC" prompt — choose
+**Weitere Informationen → Trotzdem ausführen** (**More info → Run anyway**).
+Some Linux launchers may ask you to trust the AppImage.
 
 ### Linux (x64)
 
@@ -245,9 +247,14 @@ npm run dist:win          # NSIS installer + portable exe into release/
   DISPLAY=:99 WINEDEBUG=-all ELECTRON_BUILDER_COMPRESSION_LEVEL=5 npm run dist:win
   ```
 
-- **Code signing** is not configured. `electron-builder` prints a "no code
-  signing certificate configured" notice and produces unsigned binaries. To sign,
-  provide the usual `CSC_LINK` / `CSC_KEY_PASSWORD` (Windows) credentials.
+- **Windows code signing** is optional and driven by GitHub Actions secrets:
+  set `WINDOWS_CSC_LINK` (base64 `.pfx` or URL) and `WINDOWS_CSC_KEY_PASSWORD`
+  to sign the app, NSIS installer and portable exe automatically; the workflow
+  verifies every `release/*.exe` with `Get-AuthenticodeSignature`. Without the
+  secrets, `electron-builder` produces unsigned binaries and Windows SmartScreen
+  warns users. See [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md) for the
+  options (including SignPath Foundation free OSS signing and Azure Artifact
+  Signing), exact secret setup and the code-signing policy.
 - The `dist*` scripts pass `--publish never` to electron-builder, so local builds
   and CI build jobs never try to publish themselves; the workflow's `publish`
   job creates the GitHub Release instead.

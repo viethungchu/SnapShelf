@@ -45,9 +45,10 @@ Start Menu shortcuts. Silent install: `SnapShelf-Setup-<version>.exe /S`.
 Run `SnapShelf-<version>-portable.exe` directly. It unpacks into a temporary
 folder on launch and stores captures in your normal `Pictures\SnapShelf` folder.
 
-> **Unsigned builds:** SnapShelf binaries are not code-signed yet. On Windows,
-> SmartScreen may show "Windows protected your PC" — choose **More info → Run
-> anyway**. Some Linux desktops may ask you to trust the AppImage.
+> **Unsigned builds:** SnapShelf's Windows binaries are not code-signed yet.
+> SmartScreen may show **Weitere Informationen → Trotzdem ausführen**
+> (**More info → Run anyway**). Only download from the official GitHub Releases
+> page. Some Linux desktops may ask you to trust the AppImage.
 
 ## Your first capture
 

@@ -15,9 +15,19 @@ capture data and can be disabled in **Settings → Updates**.
 
 ## Why does Windows SmartScreen or my Linux desktop warn about the download?
 
-The builds are not code-signed yet. On Windows, click **More info → Run anyway**.
-On Linux, mark the AppImage executable (`chmod +x`) and allow it to run if your
-desktop asks. Code signing can be added later without changing how the app works.
+The Windows builds are not code-signed yet, so Microsoft Defender SmartScreen
+shows a warning for an unknown publisher. The message
+"Von Microsoft Defender SmartScreen wurde der Start einer unbekannten App
+verhindert" is not a virus detection — it appears for any new unsigned app that
+does not yet have download reputation.
+
+On the SmartScreen dialog, click **Weitere Informationen** (**More info**), then
+**Trotzdem ausführen** (**Run anyway**). Only download SnapShelf from the
+official GitHub Releases page. On Linux, mark the AppImage executable
+(`chmod +x`) and allow it to run if your desktop asks.
+
+Code signing removes this warning for future releases once a trusted certificate
+or signing service is configured; see `docs/CODE_SIGNING.md` in the repository.
 
 ## Where are my screenshots saved?
 

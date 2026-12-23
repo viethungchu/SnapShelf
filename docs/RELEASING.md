@@ -255,6 +255,27 @@ from a clone of the repository (so `gh` has git context).
 
 ---
 
+## 7.5 Optional: sign Windows builds (remove SmartScreen warnings)
+
+Unsigned Windows builds trigger Microsoft Defender SmartScreen's "unrecognized
+app" warning. Code signing requires a certificate or signing service; it cannot
+be fixed by application code alone.
+
+The release workflow already signs automatically when these GitHub Actions
+repository secrets are configured:
+
+- `WINDOWS_CSC_LINK` — base64 `.pfx` certificate or URL
+- `WINDOWS_CSC_KEY_PASSWORD` — certificate password
+
+When present, the workflow signs the app, NSIS installer and portable exe, then
+verifies them with `Get-AuthenticodeSignature` and fails if a signature is not
+`Valid`. Without them it publishes unsigned builds and logs a workflow warning.
+See [`docs/CODE_SIGNING.md`](CODE_SIGNING.md) for the certificate options
+(SignPath Foundation free OSS signing, Azure Artifact Signing, or an OV/EV
+certificate), setup commands and the code-signing policy.
+
+---
+
 ## 8. Release checklist
 
 - [ ] Feature/fix commits are on `main` and pushed.
@@ -262,5 +283,6 @@ from a clone of the repository (so `gh` has git context).
 - [ ] Working tree is clean and `main` is up to date.
 - [ ] Ran `./scripts/publish-release.sh <next-version>`.
 - [ ] GitHub Actions **Release** run is green for all four jobs.
+- [ ] Windows builds are signed if the signing secrets are configured; otherwise the unsigned warning is expected.
 - [ ] GitHub Release page lists all five expected assets.
 - [ ] `main` is in sync with `origin/main` and tag `v<next-version>` points to the release commit.

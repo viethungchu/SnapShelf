@@ -68,7 +68,36 @@ jobs:
       - name: Build NSIS installer and portable exe
         env:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '5'
+          # Optional Windows Authenticode signing. When these repository secrets
+          # are set, electron-builder signs the app, installer and portable exe.
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
         run: npm run dist:win
+      - name: Verify Windows code signatures
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+        run: |
+          $exes = @(Get-ChildItem -Path release -Filter *.exe)
+          $unpackedExe = Join-Path 'release' 'win-unpacked/SnapShelf.exe'
+          if (Test-Path $unpackedExe) { $exes += Get-Item $unpackedExe }
+          $invalid = @()
+          foreach ($exe in $exes) {
+            $signature = Get-AuthenticodeSignature -FilePath $exe.FullName
+            $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '(none)' }
+            Write-Host "$($exe.Name): $($signature.Status) $subject"
+            if ($env:CSC_LINK -and $signature.Status -ne 'Valid') {
+              $invalid += $exe.Name
+            }
+          }
+          if ($env:CSC_LINK) {
+            if ($invalid.Count -gt 0) {
+              throw "Windows binaries are not validly signed: $($invalid -join ', ')"
+            }
+            Write-Host 'All Windows binaries have valid Authenticode signatures.'
+          } else {
+            Write-Host '::warning title=Unsigned Windows build::WINDOWS_CSC_LINK secret is not configured, so Windows SmartScreen will warn users. See docs/CODE_SIGNING.md.'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-packages
